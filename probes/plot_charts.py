@@ -11,7 +11,7 @@ BG, FG, MUTED, GRID = "#0B0E14", "#E2E8F0", "#94A3B8", "#1E293B"
 CYAN, AMBER, SLATE, VIOLET, TEAL = "#22D3EE", "#F97316", "#475569", "#A78BFA", "#0E7490"
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets")
 
-D = json.loads(r'''{"quality":[{"round":"R1","name":"mixed","ppl":118.68,"top1":40,"bpw":2.853},{"round":"R1","name":"mse","ppl":63.86,"top1":46,"bpw":2.853},{"round":"R2","name":"gptq","ppl":45.1,"top1":50.4,"bpw":2.853},{"round":"R2","name":"prot12","ppl":30.94,"top1":59.4,"bpw":3.048},{"round":"R3","name":"r3_fold","ppl":23.84,"top1":65,"bpw":3.245},{"round":"R4","name":"r4_awq","ppl":22.84,"top1":65.8,"bpw":3.3},{"round":"R4","name":"r4_mix","ppl":19.24,"top1":68,"bpw":3.3},{"round":"R4","name":"r4_down","ppl":18.14,"top1":68.3,"bpw":3.3}],"bf16":{"round":"ref","name":"BF16","ppl":9.37,"top1":100,"bpw":16},"bfp4":{"round":"ref","name":"BFP4","ppl":10.28,"top1":87.6,"bpw":4.5},"micro":[{"name":"ttnn BFP8","ms":0.1653,"gbps":377.5},{"name":"ttnn BFP4","ms":0.1188,"gbps":278.1},{"name":"CT BFP8","ms":0.1246,"gbps":500.7},{"name":"CT BFP4","ms":0.0705,"gbps":468.6},{"name":"r3_fold","ms":0.0611,"gbps":331.7},{"name":"r4_down fp32","ms":0.0592,"gbps":366.7}],"stack8":[{"name":"r4_down","ms":6.991556998400483,"tok_s":143.02965708908306,"gbps":414.670117208981,"bytes":2929270784},{"name":"ttnn_bfp8","ms":27.100789000542136,"tok_s":36.89929470245296,"gbps":273.67617200560585,"bytes":7416840192},{"name":"ttnn_bfp4","ms":23.99554099974921,"tok_s":41.67440942508658,"gbps":163.66287653364617,"bytes":3927179264}],"stack70":{"ms":66.07665500268922,"tok_s":15.133937999120892,"gbps":427.3814637688708,"total":33910295552,"body":28239937536,"meta":286916608,"head":2232680448,"kv2":356515840,"kv4":713031680,"bpw":3.300453814338235}}''')
+D = json.loads(r'''{"quality":[{"round":"R1","name":"mixed","ppl":118.68,"top1":40,"bpw":2.853},{"round":"R1","name":"mse","ppl":63.86,"top1":46,"bpw":2.853},{"round":"R2","name":"gptq","ppl":45.1,"top1":50.4,"bpw":2.853},{"round":"R2","name":"prot12","ppl":30.94,"top1":59.4,"bpw":3.048},{"round":"R3","name":"r3_fold","ppl":23.84,"top1":65,"bpw":3.245},{"round":"R4","name":"r4_awq","ppl":22.84,"top1":65.8,"bpw":3.3},{"round":"R4","name":"r4_mix","ppl":19.24,"top1":68,"bpw":3.3},{"round":"R4","name":"r4_down","ppl":18.14,"top1":68.3,"bpw":3.3}],"bf16":{"round":"ref","name":"BF16","ppl":9.37,"top1":100,"bpw":16},"bfp4":{"round":"ref","name":"BFP4","ppl":10.28,"top1":87.6,"bpw":4.5},"micro":[{"name":"ttnn BFP8","ms":0.1653,"gbps":377.5},{"name":"ttnn BFP4","ms":0.1188,"gbps":278.1},{"name":"CT BFP8","ms":0.1246,"gbps":500.7},{"name":"CT BFP4","ms":0.0705,"gbps":468.6},{"name":"r3_fold","ms":0.0611,"gbps":331.7},{"name":"r4_down fp32","ms":0.0592,"gbps":366.7}],"stack8":[{"name":"r4_down","ms":6.991556998400483,"tok_s":143.02965708908306,"gbps":414.670117208981,"bytes":2929270784},{"name":"ttnn_bfp8","ms":27.100789000542136,"tok_s":36.89929470245296,"gbps":273.67617200560585,"bytes":7416840192},{"name":"ttnn_bfp4","ms":23.99554099974921,"tok_s":41.67440942508658,"gbps":163.66287653364617,"bytes":3927179264}],"stack70":{"ms":66.07665500268922,"tok_s":15.133937999120892,"gbps":427.3814637688708,"total":33910295552,"body":28239937536,"meta":286916608,"head":2232680448,"kv2":356515840,"kv4":713031680,"bpw":3.300453814338235},"e2e":{"runs":[{"name":"r4_down fused","tok_s":86.87,"ms":11.512,"fused":true,"best":true},{"name":"bfp4 fused","tok_s":77,"ms":12.986,"fused":true},{"name":"r4_down unfused","tok_s":70.2,"ms":14.25,"fused":false},{"name":"bfp4 unfused","tok_s":65.1,"ms":15.37,"fused":false}],"total":11.512,"breakdown":[{"name":"gate + up matmul","ms":3.622,"mm":true},{"name":"RoPE, KV, attention + o_proj","ms":2.463,"mm":false},{"name":"down_proj matmul","ms":1.888,"mm":true},{"name":"Final norm + lm_head","ms":1.187,"mm":false},{"name":"q/k/v matmul","ms":1.16,"mm":true},{"name":"Residual add + RMSNorm","ms":0.416,"mm":false},{"name":"SiLU x up","ms":0.239,"mm":false},{"name":"Host I/O","ms":0.132,"mm":false}]}}''')
 
 plt.rcParams.update({
     "figure.facecolor": BG, "axes.facecolor": BG, "savefig.facecolor": BG,
@@ -38,13 +38,41 @@ def vgrid(ax):
 
 
 def speed():
-    fig = plt.figure(figsize=(15, 8.6))
-    gs = fig.add_gridspec(2, 2, width_ratios=[1.25, 1], hspace=0.55, wspace=0.42,
-                          left=0.12, right=0.97, top=0.84, bottom=0.12)
-    fig.suptitle("Blackhole P150a card 0: compressed matmul speed", x=0.03, y=0.965, ha="left", fontsize=18, weight="bold")
-    fig.text(0.03, 0.905, "Single-token (M = 1) weight matmuls timed in a device trace. Decode tok/s covers the linear weight stack only.", color=MUTED, fontsize=11)
+    e2e = D["e2e"]
+    fig = plt.figure(figsize=(15, 12.4))
+    gs = fig.add_gridspec(3, 2, width_ratios=[1.25, 1], height_ratios=[1.05, 1, 0.75], hspace=0.62, wspace=0.42,
+                          left=0.14, right=0.97, top=0.885, bottom=0.075)
+    fig.suptitle("Blackhole P150a card 0: decode and compressed matmul speed", x=0.03, y=0.975, ha="left", fontsize=18, weight="bold")
+    fig.text(0.03, 0.94, "Top: full end-to-end Llama-3.1-8B decode with real weights. Below: single-token (M = 1) weight matmuls timed in a device trace.", color=MUTED, fontsize=11)
 
-    ax = fig.add_subplot(gs[:, 0])
+    ax = fig.add_subplot(gs[0, 0])
+    rows = sorted(e2e["runs"], key=lambda r: r["tok_s"])
+    yy = list(range(len(rows)))
+    ax.barh(yy, [r["tok_s"] for r in rows], color=[AMBER if r.get("best") else (CYAN if r["fused"] else SLATE) for r in rows], height=0.62)
+    ax.set_yticks(yy, [r["name"] for r in rows])
+    for yi, r in zip(yy, rows):
+        ax.text(r["tok_s"] + 1.5, yi, f"{r['tok_s']:.1f} tok/s  ({r['ms']:.2f} ms)", va="center", fontsize=10.5, weight="bold" if r.get("best") else "normal")
+    ax.set_xlim(0, 135)
+    ax.set_xticks([0, 20, 40, 60, 80, 100])
+    ax.set_xlabel("Measured end-to-end decode tok/s")
+    ax.set_title("End-to-end Llama-3.1-8B decode", loc="left")
+    hgrid(ax)
+    ax.tick_params(axis="y", length=0)
+
+    ax = fig.add_subplot(gs[0, 1])
+    parts = e2e["breakdown"]
+    yb = list(range(len(parts)))[::-1]
+    ax.barh(yb, [p["ms"] for p in parts], color=[TEAL if p.get("mm") else CYAN for p in parts], height=0.62)
+    ax.set_yticks(yb, [p["name"] for p in parts], fontsize=10)
+    for yi, p in zip(yb, parts):
+        ax.text(p["ms"] + 0.08, yi, f"{p['ms']:.2f} ms", va="center", fontsize=10)
+    ax.set_xlim(0, max(p["ms"] for p in parts) * 1.3)
+    ax.set_xlabel(f"ms per token (fused r4_down, {e2e['total']:.2f} ms total)")
+    ax.set_title("Fused decode latency breakdown", loc="left")
+    hgrid(ax)
+    ax.tick_params(axis="y", length=0)
+
+    ax = fig.add_subplot(gs[1:, 0])
     m = D["micro"]
     base = m[0]["ms"]
     y = list(range(len(m)))[::-1]
@@ -59,7 +87,7 @@ def speed():
     hgrid(ax)
     ax.tick_params(axis="y", length=0)
 
-    ax = fig.add_subplot(gs[0, 1])
+    ax = fig.add_subplot(gs[1, 1])
     names = {"ttnn_bfp8": "ttnn BFP8", "ttnn_bfp4": "ttnn BFP4", "r4_down": "TinyTens r4_down"}
     s = sorted(D["stack8"], key=lambda r: r["tok_s"])
     b8 = next(r["ms"] for r in s if r["name"] == "ttnn_bfp8")
@@ -75,7 +103,7 @@ def speed():
     hgrid(ax)
     ax.tick_params(axis="y", length=0)
 
-    ax = fig.add_subplot(gs[1, 1])
+    ax = fig.add_subplot(gs[2, 1])
     ax.axis("off")
     s70 = D["stack70"]
     ax.set_title("80-layer Llama-3.3-70B layout on one P150a", loc="left")
@@ -87,7 +115,7 @@ def speed():
         ax.text(x, 0.42, l, fontsize=10.5, color=FG, transform=ax.transAxes)
     ax.text(0, 0.12, "Synthetic weights in the r4_down 3.30 bpw tile layout,\nresident with BFP8 head, embeddings and 4k KV cache.",
             fontsize=10, color=MUTED, transform=ax.transAxes, va="center", linespacing=1.5)
-    fig.text(0.03, 0.025, "ttnn = default ttnn.matmul. CT = DRAMStreamingMatmulCompressed. r4_down fp32 = multi-layer stack kernel with fp32 accumulation.",
+    fig.text(0.03, 0.015, "ttnn = default ttnn.matmul. CT = DRAMStreamingMatmulCompressed. r4_down fp32 = multi-layer stack kernel with fp32 accumulation.",
              color=MUTED, fontsize=9.5)
     save(fig, "chart-speed.png")
 

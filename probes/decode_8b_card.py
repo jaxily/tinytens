@@ -8,7 +8,8 @@ The lm_head also runs on the same kernel as a BFP8 matrix.
 In the default --mode device, RMSNorm, RoPE, KV-cache attention, SiLU and the
 residual adds run on the card with stock ttnn ops, joined to the matmul buffers
 by kernels/decode_bridge.cpp, and one whole token is replayed as a single trace.
---mode hybrid keeps those ops on the host instead.
+--mode fast fuses the residual add, RMSNorm and layout bridges into the
+matmul pipeline (see decode_fused.py). --mode hybrid keeps those ops on the host instead.
 
 Channel orders recorded in a layout file are folded into the embedding table,
 the RMSNorm weights and the lm_head at load time, so the residual stream stays
@@ -222,6 +223,15 @@ class Bridge:
         ttnn.generic_op(io, prog)
 
 
+def head_table(w, fmt):
+    """Quantize the lm_head to fmt in matmul layout."""
+    from bfp import qdq
+    out = torch.empty_like(w)
+    for i in range(0, w.shape[0], 8192):
+        out[i:i + 8192] = qdq(w[i:i + 8192].float().T.contiguous(), fmt).T.to(w.dtype)
+    return out
+
+
 class Weights8B:
     """Loads and packs the model into card DRAM."""
 
@@ -278,15 +288,16 @@ class Weights8B:
 
         emb = bfp8_table(m.W.get("model.embed_tokens.weight"), "rows")
         nw, hw = m.head()
-        hw = bfp8_table(hw, "kn")
+        hfmt = getattr(args, "head_fmt", "bfp8")
+        hw = bfp8_table(hw, "kn") if hfmt == "bfp8" else head_table(hw, hfmt)
         self.cpu_head = (emb, nw, hw)
         self.emb = emb[:, ro].contiguous()
         self.fnorm = nw[ro].contiguous()
         self.V = hw.shape[0]
-        self.head_chunk = 32768
+        self.head_chunk = getattr(args, "head_chunk", 32768)
         nch = -(-self.V // self.head_chunk)
         g = SharedGeometry(dev, H, self.head_chunk, share=first, **cfg)
-        a = np.full((H // 32, self.head_chunk // 32), FMT_INDEX["bfp8"], np.int8)
+        a = np.full((H // 32, self.head_chunk // 32), FMT_INDEX[hfmt], np.int8)
 
         def hit():
             for c in range(nch):
@@ -418,7 +429,7 @@ def trace_ms(dev, tid, reps=5):
 
 
 class DeviceDecoder(Weights8B):
-    def __init__(self, dev, args, m):
+    def __init__(self, dev, args, m, capture_now=True):
         super().__init__(dev, args, m)
         H, hd = self.H, m.hd
         G = self.groups
@@ -528,7 +539,7 @@ class DeviceDecoder(Weights8B):
         self.cos, self.sin = c.to(torch.bfloat16), s.to(torch.bfloat16)
 
         self.dram_bytes = S.dram_used(dev)
-        self.t_full = capture(dev, self.full)
+        self.t_full = capture(dev, self.full) if capture_now else None
 
     def norm(self, x, w):
         return ttnn.rms_norm(x, weight=w, epsilon=self.m.eps, memory_config=self.rmc, program_config=self.npc,
@@ -634,6 +645,129 @@ class DeviceDecoder(Weights8B):
             self.t_full = None
 
 
+class FastDecoder(DeviceDecoder):
+    """DeviceDecoder with a flat residual stream and layout bridges folded into the matmuls."""
+
+    def __init__(self, dev, args, m):
+        from decode_fused import FlatNorm, Fused
+        super().__init__(dev, args, m, capture_now=False)
+        H, hd, nc = self.H, m.hd, self.nc
+        G = self.groups
+        cores = G["qkv"].g.cores
+        root = cores[0]
+        self.fn = FlatNorm(G["qkv"].g, m.eps, True, ttnn.MathFidelity.HiFi4)
+        self.fh = [self.fn.vec(), self.fn.vec()]
+        self.fd = self.fn.vec()
+        self.fg_in = [self.fn.vec(w) for w in self.in_norm]
+        self.fg_post = [self.fn.vec(w) for w in self.post_norm]
+        self.fg_f = self.fn.vec(self.fnorm)
+        self.s_fh = Staging(self.fh[0])
+
+        def hloc(i, core):
+            r, c = divmod(i * 16, hd)
+            return core, (c // 32) * 2048 + tile_off(r, c % 32)
+
+        def iloc(i):
+            r, c = divmod(i * 16, hd)
+            return (r // 32) * (hd // 32) + c // 32, tile_off(r % 32, c % 32)
+
+        def scatter(base):
+            nb = H // nc * 2
+            return [[(0, root, c * nb, nb, base)] for c in range(nc)]
+
+        qkv = []
+        for c in range(nc):
+            e, lo = [], 0
+            for b, (p, core) in enumerate((("q_proj", self.hc), ("k_proj", self.hc), ("v_proj", self.vcore))):
+                n = self.dims[p][1] // nc // 16
+                for j in range(n):
+                    e.append((lo, *hloc(c * n + j, core), 32, b))
+                    lo += 32
+            qkv.append(e)
+        nb = self.per_i * 2
+        self.f_qkv = Fused(G["qkv"].g, None, qkv)
+        att = [[(i * 32, *iloc(i), 32, 0) for i in range(H // 16)]] + [[] for _ in range(nc - 1)]
+        self.f_o = Fused(G["o"].g, att, scatter(1), True)
+        self.f_gu = Fused(G["gu"].g, None, [[(0, cores[c], 0, nb, 0), (nb, cores[c], 0, nb, 1)] for c in range(nc)])
+        self.f_dn = Fused(G["down"].g, [[(j * nb, cores[j], 0, nb, 0) for j in range(nc)] for _ in cores], scatter(1))
+        per_h = self.head_chunk // nc
+        self.f_head = [Fused(self.head.g, None, [[(0, cores[c], i * per_h * 2, per_h * 2, 0)] for c in range(nc)])
+                       for i in range(len(self.head.fns))]
+        self.spc = ttnn.SDPAProgramConfig(compute_with_storage_grid_size=ttnn.CoreCoord(8, 1),
+                                          q_chunk_size=32, k_chunk_size=min(64, args.max_len), exp_approx_mode=args.sdpa_approx)
+        self.sck = ttnn.init_device_compute_kernel_config(dev.arch(), math_fidelity=ttnn.MathFidelity.HiFi2,
+                                                          math_approx_mode=False, fp32_dest_acc_en=args.sdpa_fp32, packer_l1_acc=False)
+        self.rck = ttnn.init_device_compute_kernel_config(dev.arch(), math_fidelity=ttnn.MathFidelity.HiFi2,
+                                                          math_approx_mode=False, fp32_dest_acc_en=False, packer_l1_acc=False)
+        self.t_full = capture(dev, self.full)
+
+    def rope(self, x):
+        return ttnn.experimental.rotary_embedding_hf(x, self.cos_t, self.sin_t, is_decode_mode=True, compute_kernel_config=self.rck)
+
+    def layer(self, li, rec=None):
+        G = self.groups
+        h0, h1 = self.fh
+
+        def op(name, f):
+            if rec is None:
+                return f()
+            rec.setdefault(name, []).append(f)
+            return f()
+        kc, vc = self.kv[li]
+        if li == 0:
+            op("rmsnorm", lambda: self.fn(h0, self.fg_in[0]))
+        else:
+            op("rmsnorm", lambda: self.fn(h1, self.fg_in[li], self.fd, h0))
+        op("qkv", lambda: self.f_qkv(G["qkv"].st, li, self.q, self.k, self.v))
+
+        def attn_o():
+            q, k = self.rope(self.q), self.rope(self.k)
+            ttnn.experimental.paged_fused_update_cache(kc, k, vc, self.v, update_idxs_tensor=self.pos_t)
+            self.f_o(G["o"].st, li, self.sdpa(q, li), self.fd)
+        op("attention+o", attn_o)
+        op("rmsnorm", lambda: self.fn(h0, self.fg_post[li], self.fd, h1))
+        op("gu", lambda: self.f_gu(G["gu"].st, li, self.gate, self.up))
+        op("silu", lambda: ttnn.mul(self.gate, self.up, input_tensor_a_activations=[ttnn.UnaryOpType.SILU], output_tensor=self.act))
+        op("down", lambda: self.f_dn(G["down"].st, li, self.act, self.fd))
+
+    def lm_head(self):
+        h0, h1 = self.fh
+        self.fn(h1, self.fg_f, self.fd, h0)
+        for i, f in enumerate(self.f_head):
+            f(self.head.st, i, self.logits_t)
+
+    def load(self, tok):
+        p = self.pos
+        self.s_fh.v.copy_(self.emb[tok])
+        self.s_cos.v[self.r_idx] = self.cos[p]
+        self.s_sin.v[self.r_idx] = self.sin[p]
+        self.s_fh.send(); self.s_cos.send(); self.s_sin.send()
+        ttnn.copy_host_to_device_tensor(self.pos_h[p], self.pos_t)
+
+    def breakdown(self, seq):
+        dev = self.dev
+        full = trace_ms(dev, self.t_full)
+        t0 = time.perf_counter()
+        for t in seq:
+            self.load(t)
+            self.read()
+        io = (time.perf_counter() - t0) / len(seq) * 1e3
+        self.close()
+        rec = {}
+        for li in range(self.m.nl):
+            self.layer(li, rec)
+        rec["lm_head"] = [self.lm_head]
+        rec["matmul_only"] = [f for g in self.groups.values() for f in g.fns]
+        out = {}
+        for name, fs in rec.items():
+            tid = capture(dev, lambda fs=fs: [f() for f in fs])
+            out[name] = trace_ms(dev, tid)
+            ttnn.release_trace(dev, tid)
+        out["full_trace"] = full
+        out["host_io"] = io
+        return out
+
+
 def cpu_reference(m, weights, head, prompts, seqs):
     """Teacher-forced CPU logits using generate_8b.step, with every prompt starting at position 0."""
     emb, nw, hw = head
@@ -673,7 +807,11 @@ def main():
     ap.add_argument("--cpb", type=int, default=4)
     ap.add_argument("--sbk", type=int, default=64)
     ap.add_argument("--threads", type=int, default=4)
-    ap.add_argument("--mode", default="device", choices=["device", "hybrid"])
+    ap.add_argument("--mode", default="device", choices=["device", "fast", "hybrid"])
+    ap.add_argument("--head-fmt", default="bfp8", choices=["bfp8", "bfp4"])
+    ap.add_argument("--head-chunk", type=int, default=32768)
+    ap.add_argument("--sdpa-fp32", action="store_true")
+    ap.add_argument("--sdpa-approx", action="store_true")
     ap.add_argument("--no-verify", action="store_true", help="skip the CPU reference comparison")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
@@ -685,11 +823,11 @@ def main():
     wanted = args.prompts.split(",")
     items = [(n, chat_ids(tok, p)) for n, p, _ in SUITE if n in wanted]
     assert max(len(s) for _, s in items) + args.tokens <= args.max_len
-    res = {"recipe": args.recipe, "mode": args.mode, "tokens": args.tokens, "thermal_before": check_thermal(), "samples": {}}
+    res = {"recipe": args.recipe, "mode": args.mode, "head_fmt": args.head_fmt, "device": os.environ.get("TT_VISIBLE_DEVICES"), "tokens": args.tokens, "thermal_before": check_thermal(), "samples": {}}
     dev = ttnn.open_mesh_device(ttnn.MeshShape(1, 1), trace_region_size=256 << 20)
     seqs, logits = [], []
     try:
-        D = (DeviceDecoder if args.mode == "device" else HybridDecoder)(dev, args, m)
+        D = {"device": DeviceDecoder, "fast": FastDecoder, "hybrid": HybridDecoder}[args.mode](dev, args, m)
         res.update(dram_bytes=D.dram_bytes, body_bytes=D.body_bytes, head_bytes=D.head_bytes, kv_bytes=getattr(D, "kv_bytes", 0),
                    dram_total=S.dram_total(dev), checks=D.checks)
         torch.set_num_threads(args.threads)
