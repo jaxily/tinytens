@@ -14,6 +14,11 @@ constexpr bool FP32 = get_named_compile_time_arg_val("fp32") == 1;
 
 void kernel_main() {
 #if defined(COMPILE_FOR_NCRISC)
+#if defined(TT_GAMMA_DRAM)
+    noc_async_read(get_noc_addr_from_bank_id<true>(0, get_common_arg_val<uint32_t>(0)) + get_common_arg_val<uint32_t>(1),
+                   get_common_arg_val<uint32_t>(2), NT * 2048);
+    noc_async_read_barrier();
+#endif
     unified_kernels::setup_sharded_buffer(0, NT);
 #if defined(TT_ADD)
     unified_kernels::setup_sharded_buffer(1, NT);

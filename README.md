@@ -30,8 +30,10 @@ _Updated December 29, 2026. Full tables, methodology and samples are in [`docs/R
 | **32-layer 8B on card 0** | **6.99 ms** per pass, **143 tok/s** projected, 3.88× default `ttnn.matmul` BFP8 |
 | **End-to-end 8B decode on card 0** | **86.9 tok/s** (11.51 ms/token, up from 70.2) with the fused decoder and `r4_down` in 3.29 GiB, 77.0 tok/s with `bfp4`; 509/512 next tokens match CPU |
 | **80-layer 70B on one P150a** | **29.31 GiB** used with BFP8 head and 4k KV cache, no OOM; **66.1 ms** per pass, **15.1 tok/s** projected |
+| **End-to-end 70B decode on card 0** | **12.7 tok/s** (78.9 ms/token) for the full fused 80-layer decoder in 27.72 GiB, no OOM |
+| **Real 70B streaming pack** | 2 layers of `Llama-3.3-70B-Instruct` streamed and packed; on-card vs CPU PCC **≥ 0.99999** |
 
-Projected tok/s figures cover the linear weight matmuls only; the end-to-end decode row measures the full model. The 70B run used synthetic weights in the winning layout, so it verifies fit and speed, not 70B quality.
+Projected tok/s figures cover the linear weight matmuls only; the end-to-end decode rows measure the full model. The full 80-layer 70B runs used synthetic weights in the winning layout, so they verify fit and speed, not 70B quality.
 
 **Next:** push 8B perplexity below 15 at about 3.3 bpw and bring real Llama-3.3-70B weights onto the on-card decode runner.
 
@@ -101,7 +103,7 @@ Initial 3-layer probe (`q_proj` + `gate_proj`) with `CompressedTensorAssigner`:
 - [x] **Phase 0 — Hardware & dtype preflight** (`probes/preflight.sh`, `probes/check_dtypes.py`)
 - [x] **Phase 1 — Single-card 8B & 70B allocation and bandwidth probes** (`probes/probe_8b_bfp2.py`, `probes/probe_70b_bfp2.py`)
 - [ ] **Phase 2 — Llama-3.1-8B quality & speed bake-off** *(in progress, Round 4 complete)* — flat vs. dynamic per-tile vs. Hadamard-rotated `BFP2` perplexity, prompt quality, and Blackhole `CompressedTensor` DRAM matmul benchmarks
-- [ ] **Phase 3 — Single-card Llama-3.3-70B** *(layout fit and streaming speed verified)* — apply the winning 8B recipe to 70B on a single 32 GB P150a (and compare against 2-card pipeline-parallel `BFP4`)
+- [ ] **Phase 3 — Single-card Llama-3.3-70B** *(end-to-end decode speed and 2-layer real-weight streaming pack verified)* — apply the winning 8B recipe to 70B on a single 32 GB P150a (and compare against 2-card pipeline-parallel `BFP4`)
 - [ ] **Phase 4 — QuietBox 2 300B+ & Low-KV Graph Retrieval**
 
 ---

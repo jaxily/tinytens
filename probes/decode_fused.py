@@ -185,8 +185,21 @@ class FlatNorm:
     def vec(self, v=None):
         return flat_vec(self.dev, self.core, torch.zeros(self.geo.K) if v is None else v)
 
+    def dram_gammas(self, vs):
+        """Keep many RMSNorm weights in DRAM; the kernel fetches the one it needs."""
+        H = self.geo.K
+        raw = torch.stack([v.reshape(H).to(torch.bfloat16) for v in vs]).view(torch.int16).numpy().view(np.uint8).reshape(-1)
+        buf = np.zeros((8, raw.size), np.uint8)
+        buf[0] = raw
+        self.gtab = S.dram_buffer(self.dev, buf)
+        self.gstage = self.vec()
+        return [("dram", i * H * 2) for i in range(len(vs))]
+
     def __call__(self, h, gamma, delta=None, h2=None):
-        key = tuple(t.buffer_address() for t in (h, gamma, delta, h2) if t is not None)
+        goff = None
+        if isinstance(gamma, tuple):
+            goff, gamma = gamma[1], self.gstage
+        key = tuple(t.buffer_address() for t in (h, gamma, delta, h2) if t is not None) + (goff,)
         prog = self.cache.get(key)
         if prog is None:
             nt = self.nt
@@ -196,8 +209,13 @@ class FlatNorm:
                 cbs += [flat_cb(1, delta, nt), flat_cb(2, h2, nt)]
                 defines = [("TT_ADD", "1")]
             cbs[2].core_ranges = self.grid
+            ncr = []
+            if goff is not None:
+                defines = defines + [("TT_GAMMA_DRAM", "1")]
+                ncr = [self.gtab.buffer_address(), goff, gamma.buffer_address()]
             ct = [("nt", nt), ("fp32", int(self.fp32))]
             uk = UnifiedKernelDescriptor(
+                ncrisc_common_runtime_args=ncr,
                 kernel_source=NORM_KERNEL, core_ranges=self.grid,
                 ncrisc_named_compile_time_args=ct, brisc_named_compile_time_args=ct, trisc_named_compile_time_args=ct,
                 brisc_common_runtime_args=[self.geo.a.buffer_address(), self.tab.buffer_address(), self.n],
@@ -207,4 +225,6 @@ class FlatNorm:
                 defines=defines)
             prog = self.cache[key] = ttnn.ProgramDescriptor(kernels=uk.get_kernel_descriptors().kernels, cbs=cbs, semaphores=[])
         io = [h, gamma, self.tab] + ([delta, h2] if delta is not None else []) + [self.geo.a]
+        if goff is not None:
+            io.append(self.gtab)
         ttnn.generic_op(io, prog)
