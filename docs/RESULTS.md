@@ -1,19 +1,30 @@
 # TinyTens Results: Llama-3.1-8B Bake-off on Blackhole P150a
 
-Measured December 28, 2026 on a Blackhole P150a (firmware 19.15.0, tt-kmd 2.11.0). All hardware runs used `TT_VISIBLE_DEVICES=0`. The accelerator runs completed cleanly and both cards reported zero thermal trips.
+Measured December 28–29, 2026 on a Blackhole P150a (firmware 19.15.0, tt-kmd 2.11.0). All hardware runs used `TT_VISIBLE_DEVICES=0`. The accelerator runs completed cleanly and both cards reported zero thermal trips.
 
 ## Summary
 
-- **Best ~3 bpw recipe: `r3_fold`.** It uses 3.245 bits per weight on a Llama-3.3-70B body, or 30.00 GB with BFP8 embeddings and lm_head. WikiText perplexity fell from 30.94 (`prot12`) to **23.84**, and top-1 agreement with BF16 rose from 59.4% to **65.0%**.
-- **The gap to BFP4 is still large.** BFP4 reaches perplexity 10.28 and 87.6% agreement. `r3_fold` is about 2.3× BFP4's perplexity, so it is not yet a replacement for BFP4 quality.
-- **Hardware speed holds up.** The exact `r3_fold` layer-16 `gate_proj` runs in **0.0611 ms** on `DRAMStreamingMatmulCompressed`, **2.71× faster** than stock `ttnn` BFP8 on the same matrix. Across all five benchmarked matrices the PCC against the same quantized weights is at least 0.9986.
+- **Best ~3 bpw recipe: `r4_down`.** It uses 3.30 bits per weight on a Llama-3.3-70B body, or 30.47 GB with BFP8 embeddings and lm_head. WikiText perplexity fell from 23.84 (`r3_fold`) to **18.14**, KL against BF16 fell from 0.944 to **0.656**, and top-1 agreement rose from 65.0% to **68.3%**.
+- **Quality is still short of the target.** The goal for this round was perplexity below 15. BFP4 is at 10.28 with 87.6% agreement. `r4_down` now writes a working iterative Fibonacci loop, but it never names Canberra in the factual sample.
+- **BFP8 embeddings and lm_head are effectively free.** Switching them from BF16 to BFP8 changed perplexity by at most 0.015 on every model tested.
+- **FP32 accumulation fixes the `down_proj` error.** Relative error on the K = 14,336 `down_proj` dropped from 10.1% to 0.57% with no measurable latency cost.
+- **32-layer 8B stack on card 0:** `r4_down` runs all 224 linear matmuls in **6.99 ms**, a projected **143 tok/s** and 3.88× faster than default `ttnn.matmul` BFP8.
+- **80-layer 70B layout on one P150a:** the full layout, BFP8 head and embeddings, and a 4k BFP8 KV cache occupy **29.31 GiB** of 31.58 GiB usable DRAM with no OOM. One pass over the 80-layer weight stack takes **66.1 ms**, a projected **15.1 tok/s**.
+
+The tok/s figures time only the linear weight matmuls. Attention, norms, sampling and the lm_head are excluded, so end-to-end decode will be slower.
+
+![Card 0 speed](../assets/chart-speed.png)
+
+![Quality progression](../assets/chart-quality.png)
+
+![Memory fit](../assets/chart-memory-fit.png)
 
 ## How quality was measured
 
 - Model: Llama-3.1-8B-Instruct, all 32 decoder layers.
 - Every recipe uses the same evaluation: two 256-token WikiText windows (512 scored tokens) and six short chat prompts (factual, math, code, json, reasoning, science) scored against reference answers.
 - Quantized recipes in rounds 2 and 3 calibrate on the same eight 256-token WikiText training windows, separate from the evaluation text.
-- Quality runs stream one layer at a time and compute in BF16 on CPU with reconstructed BFP weights. Embeddings, norms and lm_head stayed BF16. The BFP8 head in the 70B projections is a sizing assumption and was not part of the quality measurement.
+- Quality runs stream one layer at a time and compute in BF16 on CPU with reconstructed BFP weights. In rounds 1–3, embeddings, norms and lm_head stayed BF16. Round 4 recipes were scored with real BFP8 embeddings and lm_head.
 - 70B bpw applies each projection type's measured bits per weight to Llama-3.3-70B geometry (68.45B body parameters). GB totals add the 2.10B embedding and lm_head parameters.
 - The evaluation is small. Treat differences of a few hundredths in suite NLL as noise; BFP4 and several compressed recipes even score below BF16 there.
 
@@ -33,7 +44,13 @@ Measured December 28, 2026 on a Blackhole P150a (firmware 19.15.0, tt-kmd 2.11.0
 | 2 | prot36_down | 3.078 | 3.050 | 30.30 | 28.33 | 32.42 | 1.383 | 1.251 | 57.6% |
 | 3 | r3_edge | 3.268 | 3.244 | 31.96 | 29.99 | 27.19 | 1.298 | 0.996 | 62.9% |
 | 3 | r3_bias | 3.269 | 3.245 | 31.97 | 30.00 | 25.54 | 1.321 | 0.983 | 64.7% |
-| 3 | **r3_fold** | 3.269 | 3.245 | 31.97 | 30.00 | 23.84 | 1.311 | 0.944 | 65.0% |
+| 3 | r3_fold | 3.269 | 3.245 | 31.97 | 30.00 | 23.84 | 1.311 | 0.944 | 65.0% |
+| 4 | r4_awq | 3.323 | 3.300 | 32.44 | 30.47 | 22.84 | 1.293 | 0.887 | 65.8% |
+| 4 | r4_tile | 3.323 | 3.300 | 32.44 | 30.47 | 22.39 | 1.313 | 0.882 | 65.0% |
+| 4 | r4_mix | 3.323 | 3.300 | 32.44 | 30.47 | 19.24 | 1.478 | 0.688 | 68.0% |
+| 4 | r4_gate | 3.323 | 3.300 | 32.44 | 30.47 | 19.76 | 1.460 | 0.711 | 66.4% |
+| 4 | r4_q | 3.323 | 3.300 | 32.44 | 30.47 | 19.27 | 1.423 | 0.653 | 68.8% |
+| 4 | **r4_down** | 3.323 | 3.300 | 32.44 | 30.47 | 18.14 | 1.498 | 0.656 | 68.3% |
 
 ### Recipe notes
 
@@ -47,6 +64,12 @@ Measured December 28, 2026 on a Blackhole P150a (firmware 19.15.0, tt-kmd 2.11.0
 - `r3_edge`: layers 0 and 31 have fully BFP4 MLPs, and the remaining layers use `prot`-style protection. The 70B projection averages this across layers, which corresponds to about 5 of 80 layers at full BFP4.
 - `r3_bias`: more protection for `down_proj` and `up_proj` than `gate_proj`, slightly more in earlier layers, and GPTQ-rounded BFP4 attention.
 - `r3_fold`: the same allocation as `r3_bias`, laid out so no permutation is needed at runtime.
+- `r4_awq`: `r3_fold` allocation plus AWQ-style per-input-channel scaling, folded into the preceding RMSNorm (q/k/v, gate/up) or into `up_proj`'s outputs (`down_proj`).
+- `r4_tile`: `r4_awq` with individual 32×32 tile protection on `down_proj`, balanced across the 8 DRAM banks.
+- `r4_mix`: `r4_tile` plus one global residual-channel order folded into every tensor on the residual stream, hidden units grouped by gate magnitude, MSE-tuned BFP4 rounding, a gate gain correction folded into the post-attention norm, and an even gate/up/down budget.
+- `r4_gate`: `r4_mix` with more budget on `gate_proj`.
+- `r4_down`: `r4_mix` with more budget on `down_proj`.
+- `r4_q`: `r4_mix` that moves half of `q_proj`'s BFP4 tiles into the MLP.
 
 ### Per-prompt suite NLL
 
@@ -59,10 +82,51 @@ Measured December 28, 2026 on a Blackhole P150a (firmware 19.15.0, tt-kmd 2.11.0
 | r3_edge | 1.320 | 1.771 | 0.753 | 0.406 | 0.967 | 2.570 |
 | r3_bias | 1.319 | 1.700 | 0.759 | 0.572 | 0.982 | 2.595 |
 | r3_fold | 1.347 | 1.725 | 0.815 | 0.518 | 1.037 | 2.426 |
+| r4_awq | 1.075 | 1.734 | 0.743 | 0.441 | 0.980 | 2.788 |
+| r4_tile | 1.122 | 1.737 | 0.669 | 0.557 | 0.982 | 2.810 |
+| r4_mix | 1.133 | 2.354 | 0.638 | 0.526 | 1.175 | 3.040 |
+| r4_gate | 1.191 | 2.149 | 0.601 | 0.674 | 1.031 | 3.111 |
+| r4_q | 0.948 | 2.512 | 0.425 | 0.461 | 1.130 | 3.062 |
+| r4_down | 1.083 | 2.300 | 0.651 | 0.644 | 1.187 | 3.120 |
 
 Compared with BFP4, `prot12` loses most on factual recall, math and reasoning. `prot36_down` does better on factual recall and math but worse on perplexity and JSON. The generations show the failure modes: an invented explanation for Canberra, repeated phrases, a looping code block and slightly malformed JSON. The remaining unprotected MLP channels are still ternary BFP2, which limits how much reallocating the same budget can recover.
 
-## Winning recipe: `r3_fold`
+## Round 4 winner: `r4_down`
+
+All six Round 4 recipes were solved to the same 3.30 bpw 70B budget.
+
+| Recipe | q_proj bpw | gate_proj bpw | up_proj bpw | down_proj bpw | Bank-padded 70B bpw | Bank-padded 70B GB (BFP8 head) |
+|---|---:|---:|---:|---:|---:|---:|
+| r4_awq | 4.50 | 2.80 | 3.07 | 3.26 | 3.300 | 30.47 |
+| r4_tile | 4.50 | 2.80 | 3.07 | 3.26 | 3.300 | 30.47 |
+| r4_mix | 4.50 | 3.04 | 3.04 | 3.04 | 3.300 | 30.47 |
+| r4_gate | 4.50 | 3.21 | 3.01 | 2.91 | 3.300 | 30.47 |
+| r4_q | 3.50 | 3.22 | 3.10 | 3.10 | 3.300 | 30.47 |
+| r4_down | 4.50 | 2.96 | 3.01 | 3.16 | 3.300 | 30.47 |
+
+`r4_down` has the lowest perplexity and is tied with `r4_q` on KL. `r4_q` has a slightly lower suite NLL and slightly higher top-1 agreement, but its factual generation looped, so `r4_down` was chosen. `r4_awq` and `r4_tile` have the lowest suite NLL, yet their perplexity and KL are much worse. The higher suite NLL of the `r4_mix` family comes mostly from the math prompt.
+
+- Attention: MSE-tuned BFP4 at 4.5 bpw.
+- `gate_proj` 2.96 bpw, `up_proj` 3.01 bpw, `down_proj` 3.16 bpw. BFP4 tile shares taper from 26.3% to 19.5%, 29.3% to 21.6% and 38.0% to 28.1% across depth.
+- 41.2% of tiles are BFP4 and 58.8% are BFP2.
+- The AWQ search picked a non-identity scale on 27 of 32 layers for q/k/v, 10 for gate/up and 6 for `down_proj`. The folded gate gain ranges from 1.04 to 1.08.
+- Every scale and channel order is folded into stored weights, so there is no runtime reordering.
+
+## BFP8 embeddings and lm_head
+
+Each saved model was rescored with BF16 and with BFP8 embeddings and lm_head. KL and top-1 are measured against the BF16 model with a BF16 head.
+
+| Model | PPL (BF16 head) | PPL (BFP8 head) | Suite (BF16 head) | Suite (BFP8 head) | KL (BF16 head) | KL (BFP8 head) | Top-1 (BF16 head) | Top-1 (BFP8 head) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| bf16 | 9.368 | 9.372 | 1.324 | 1.322 | 0.000 | 0.001 | 100.0% | 98.9% |
+| bfp4 | 10.284 | 10.299 | 1.246 | 1.252 | 0.091 | 0.092 | 87.6% | 87.2% |
+| r3_fold | 23.841 | 23.850 | 1.311 | 1.306 | 0.944 | 0.945 | 65.0% | 64.9% |
+| r4_q | 19.264 | 19.271 | 1.412 | 1.423 | 0.652 | 0.653 | 69.1% | 68.8% |
+| r4_down | 18.136 | 18.141 | 1.485 | 1.498 | 0.654 | 0.656 | 67.1% | 68.3% |
+
+Perplexity moves by 0.015 or less. Top-1 agreement moves by about one point in either direction, which is within the noise of this 512-token evaluation.
+
+## Round 3 recipe: `r3_fold`
 
 - Attention (`q`, `k`, `v`, `o`): BFP4 with GPTQ rounding at damping 1.0.
 - `gate_proj`: 2.76 bpw. Individual 32×32 tiles are promoted to BFP4 in place where they remove the most activation-weighted error. The share tapers from 15.1% at layer 0 to 11.2% at layer 31.
@@ -104,10 +168,417 @@ Single-token matmul (M = 1) on layer 16 `gate_proj` (4096 × 14336). Compressed 
 
 - Stored values re-pack bit-exactly into their assigned BFP format (0 mismatches).
 - The five matrices together take 0.241 ms at 350 GB/s. `k_proj` and `v_proj` were not benchmarked.
-- `down_proj` has the highest deviation from its quantized reference (about 10% relative error, PCC 0.9986). The kernel accumulates over K = 14336 with LoFi math and no FP32 destination accumulation. This should be checked in an end-to-end on-device run.
+- `down_proj` has the highest deviation from its quantized reference (about 10% relative error, PCC 0.9986). The kernel accumulates over K = 14336 with LoFi math and no FP32 destination accumulation. Round 4 traced this to 16-bit destination accumulation; see below.
 - Low-bit mixes are faster overall but use a smaller share of the 512 GB/s peak. Dropping from 33 MB (`ct_bfp4`) to 18–20 MB saves only about 0.01 ms, which suggests a largely fixed per-tile cost in the kernel at this shape.
 
-## Sample generations
+## `down_proj` accuracy: FP32 accumulation
+
+Layer 16 of `r4_down`, measured against a CPU matmul with the same quantized weights. `sbk` is the number of K-tiles per subblock.
+
+### down_proj (K = 14,336, N = 4,096)
+
+| Configuration | ms | PCC | Relative error |
+|---|---:|---:|---:|
+| stock DRAMStreamingMatmulCompressed | 0.0600 | 0.99866 | 10.10% |
+| LoFi sbk32 | 0.0665 | 0.99866 | 10.10% |
+| LoFi sbk16 | 0.0917 | 0.99866 | 10.10% |
+| LoFi sbk64 | 0.0576 | 0.99866 | 10.10% |
+| LoFi fp32 sbk32 | 0.0666 | 0.99999 | 0.57% |
+| LoFi fp32 sbk16 | 0.0930 | 0.99999 | 0.57% |
+| LoFi fp32 sbk64 | 0.0576 | 0.99999 | 0.57% |
+| LoFi split2 | 0.0683 | 0.99957 | 5.14% |
+| HiFi2 sbk32 | 0.0664 | 0.99866 | 10.10% |
+| HiFi4 sbk32 | 0.0664 | 0.99866 | 10.10% |
+| HiFi2 fp32 sbk32 | 0.0668 | 0.99999 | 0.57% |
+
+### gate_proj (K = 4,096, N = 14,336)
+
+| Configuration | ms | PCC | Relative error |
+|---|---:|---:|---:|
+| stock DRAMStreamingMatmulCompressed | 0.0615 | 0.99981 | 2.98% |
+| LoFi sbk32 | 0.0677 | 0.99981 | 2.98% |
+| LoFi sbk16 | 0.0911 | 0.99981 | 2.98% |
+| LoFi sbk64 | 0.0588 | 0.99981 | 2.98% |
+| LoFi fp32 sbk32 | 0.0671 | 0.99999 | 0.57% |
+| LoFi fp32 sbk16 | 0.0911 | 0.99999 | 0.57% |
+| LoFi fp32 sbk64 | 0.0592 | 0.99999 | 0.57% |
+| LoFi split2 | 0.0694 | 0.99993 | 1.72% |
+| LoFi split4 | 0.0640 | 0.99996 | 1.10% |
+| LoFi split8 | 0.0882 | 0.99998 | 0.81% |
+| LoFi fp32 split4 | 0.0648 | 0.99999 | 0.57% |
+| HiFi2 sbk32 | 0.0713 | 0.99981 | 2.98% |
+| HiFi4 sbk32 | 0.0708 | 0.99981 | 2.98% |
+| HiFi2 fp32 sbk32 | 0.0710 | 0.99999 | 0.57% |
+
+- FP32 destination accumulation cuts `down_proj` error from 10.1% to 0.57% and `gate_proj` error from 3.0% to 0.57%, at the same latency.
+- HiFi2 and HiFi4 produce identical results to LoFi. The underlying `custom_mm` kernel is LoFi only, so the fidelity setting has no effect.
+- Split-K only partly helps, and its partial sums are added on the host.
+- A 64-tile subblock is the fastest setting tested. The stack benchmarks below use FP32 accumulation and `sbk` 64 for every projection.
+
+## 32-layer Llama-3.1-8B stack on card 0
+
+All 7 linear projections of all 32 layers (224 matrices) are resident in DRAM. `r4_down` uses its exact saved weights and tile layout on the multi-layer kernel in `probes/kernels/stack_matmul_compressed.cpp`. The baselines use default `ttnn.matmul`. Each full pass is timed in one device trace.
+
+| Stack | DRAM bytes | GiB | ms per pass | GB/s | Projected tok/s | vs ttnn BFP8 | Min PCC | Max rel. error |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| ttnn_bfp8 | 7,416,840,192 | 6.91 | 27.10 | 273.7 | 36.9 | 1.00× | 0.99983 | 1.90% |
+| ttnn_bfp4 | 3,927,179,264 | 3.66 | 24.00 | 163.7 | 41.7 | 1.13× | 0.99983 | 1.90% |
+| r4_down | 2,929,270,784 | 2.73 | 6.99 | 414.7 | 143.0 | 3.88× | 0.99999 | 0.63% |
+
+`r4_down` DRAM is 2,899,189,760 bytes of weights and 28,377,088 bytes of tile metadata, plus 1,703,936 bytes of other allocator overhead. Its accuracy was checked on 21 matrices from layers 0, 16 and 31; the baselines were checked on the 7 matrices of layer 16.
+
+| Group | Shape [K, N] | Matrices | Weight GB | Metadata MB | ms | GB/s |
+|---|---|---:|---:|---:|---:|---:|
+| qkv_o | 4096 × 4096 | 64 | 0.604 | 4.5 | 1.22 | 494 |
+| kv | 4096 × 1024 | 64 | 0.151 | 1.3 | 0.35 | 428 |
+| gu | 4096 × 14336 | 64 | 1.402 | 15.1 | 3.52 | 398 |
+| down | 14336 × 4096 | 32 | 0.743 | 7.5 | 1.75 | 423 |
+
+The baseline is the out-of-the-box `ttnn.matmul` call. A tuned BFP8 configuration, such as the DRAM-sharded matmuls in Tenstorrent's Llama demos, would likely narrow this gap.
+
+## 80-layer Llama-3.3-70B layout on one P150a
+
+No 70B checkpoint was loaded. Each 70B matrix takes the tile assignment of the matching `r4_down` 8B projection and depth, resampled onto the 70B grid and balanced across the 8 DRAM banks. The values are synthetic and quantized to the assigned BFP formats. Matrices are stored in chunks of 8 that share one assignment at the chunk's average BFP4 share. BFP8 embeddings, lm_head and KV cache are real DRAM allocations of the exact size.
+
+| Allocation | Bytes | GiB | GB |
+|---|---:|---:|---:|
+| 80-layer body weights (3.30 bpw) | 28,239,937,536 | 26.30 | 28.24 |
+| Tile metadata | 272,957,440 | 0.25 | 0.27 |
+| Other allocator overhead | 13,959,168 | 0.01 | 0.01 |
+| BFP8 embeddings + lm_head | 2,232,680,448 | 2.08 | 2.23 |
+| BFP8 KV cache, 2,048 tokens | 356,515,840 | 0.33 | 0.36 |
+| **Total with 2k KV** | 31,116,050,432 | 28.98 | 31.12 |
+| BFP8 KV cache, 4,096 tokens | 713,031,680 | 0.66 | 0.71 |
+| **Total with 4k KV** | 31,472,566,272 | 29.31 | 31.47 |
+| Usable DRAM on card 0 | 33,910,295,552 | 31.58 | 33.91 |
+| Free with 4k KV | 2,437,729,280 | 2.27 | 2.44 |
+
+| Group | Shape [K, N] | Matrices | Weight GB | Metadata MB | ms | GB/s |
+|---|---|---:|---:|---:|---:|---:|
+| qkv_o | 8192 × 8192 | 160 | 6.040 | 42.9 | 12.11 | 499 |
+| kv | 8192 × 1024 | 160 | 0.755 | 5.9 | 1.65 | 456 |
+| gu | 8192 × 28672 | 160 | 14.018 | 149.4 | 35.11 | 399 |
+| down | 28672 × 8192 | 80 | 7.428 | 74.7 | 17.54 | 424 |
+
+- No OOM. One pass over all 560 matrices with the 4k KV cache resident took **66.08 ms** at 427 GB/s, a projected **15.1 tok/s**.
+- The first matrix of each group matched its CPU reference with PCC 0.99999 and about 0.57% relative error.
+- `tt_therm_trip_count` stayed at 0 on both cards.
+- This verifies capacity and streaming speed only. 70B output quality has not been measured.
+
+## 64-token generations
+
+Greedy 64-token completions. BF16 and BFP4 use a BF16 head; `r4_down` uses BFP8 embeddings and lm_head.
+
+### factual
+
+**BF16**
+
+````text
+The capital of Australia is Canberra. Canberra was chosen as the capital of Australia in 1908, after a long and contentious debate between the cities of Sydney and Melbourne. Here's a brief history of how Canberra became the capital:
+
+**The Background**
+
+In 1900, Australia gained independence from the United Kingdom and became
+````
+
+**BFP4**
+
+````text
+The capital of Australia is Canberra. Canberra was chosen as the capital of Australia in 1908, after a long and contentious process. Here's a brief history:
+
+**The Background**
+
+In the late 19th century, Australia was a collection of six separate colonies, each with its own government and capital city. The
+````
+
+**r4_down (BFP8 head)**
+
+````text
+The capital of Australia is actually a bit of a story. Australia does not have a single capital city, but rather a number of capitals, depending on the state or territory.
+
+However, if you're referring to the capital of the country as a whole, the answer is that the capital was chosen to be a compromise between
+````
+
+### math
+
+**BF16**
+
+````text
+Here are the steps to calculate the change Maya gets:
+
+1. Calculate the total cost of the pens:
+7 pens x $3 per pen = $21
+2. Maya pays with a $50 bill, so we need to subtract the total cost of the pens from $50 to find the change:
+$50 (
+````
+
+**BFP4**
+
+````text
+Here are the steps to calculate the change Maya gets:
+
+1. Calculate the total cost of the pens:
+7 pens x $3 per pen = $21
+2. Subtract the total cost from the $50 bill:
+$50 - $21 = $29
+3. The change Maya gets is $29.
+
+So
+````
+
+**r4_down (BFP8 head)**
+
+````text
+To find the amount of change Maya gets, we need to calculate the total cost of the pens she buys and then subtract that from the $50 bill.
+
+First, we need to find the total cost of the pens:
+
+The cost of 7 pens is 7 x $3 = $21.
+
+Next, we need
+````
+
+### code
+
+**BF16**
+
+````text
+**Fibonacci Function**
+=======================
+
+The following Python function calculates the n-th Fibonacci number iteratively.
+
+```python
+def fibonacci(n):
+    """
+    Returns the n-th Fibonacci number iteratively.
+
+    Args:
+        n (int): The position of the Fibonacci number to calculate.
+
+    Returns:
+        int:
+````
+
+**BFP4**
+
+````text
+**Fibonacci Function**
+=======================
+
+Here is a Python function that returns the n-th Fibonacci number using an iterative approach:
+
+```python
+def fibonacci(n):
+    """
+    Returns the n-th Fibonacci number.
+
+    Args:
+        n (int): The index of the Fibonacci number to return.
+
+    Returns:
+       
+````
+
+**r4_down (BFP8 head)**
+
+````text
+Here is a Python function that returns the n-th Fibonacci number iteratively:
+
+```python
+def fib(n):
+    a, b = 0, 1
+    for _ in range(n):
+        a, b = b, a + b
+    return b
+```
+
+This function uses a simple iterative approach
+````
+
+### json
+
+**BF16**
+
+````text
+Here is the extracted information in JSON format:
+
+```
+{
+  "name": "Alice",
+  "age": 34,
+  "city": "Lisbon"
+}
+```
+
+Note: I didn't include the occupation ("engineer") as it was not requested in the original prompt. If you'd like
+````
+
+**BFP4**
+
+````text
+Here is the extracted information in JSON format:
+
+```
+{
+  "name": "Alice",
+  "age": 34,
+  "city": "Lisbon"
+}
+```
+
+Note: I assumed "Lisbon" as the city, since it was mentioned in the context of "lives in Lisbon
+````
+
+**r4_down (BFP8 head)**
+
+````text
+Here is the extracted information in JSON format:
+
+```json
+{
+  "name": "Alice",
+  "age": 34,
+  "city": "Lisbon",
+  " occupation": "engineer"
+}
+```
+
+Note: I corrected the city name from "Lisbon" to "Lis
+````
+
+- **Factual:** `r4_down` opens with a confused claim about multiple capitals and then describes a compromise, but does not name Canberra within 64 tokens.
+- **Math:** `r4_down` gets the $21 cost right and is on the correct path when the sample ends.
+- **Code:** `r4_down` writes a complete iterative Fibonacci function. It returns `b`, so it is one position ahead of the 0-indexed reference, which returns `a`.
+- **JSON:** `r4_down` produces parseable JSON, with an extra `" occupation"` key that has a leading space.
+
+BF16 and BFP4 spend their first 64 code tokens on a docstring. A separate 128-token code-only run shows where they go next:
+
+<details><summary>128-token code samples for BF16 and BFP4</summary>
+
+**BF16**
+
+````text
+**Fibonacci Function**
+======================
+
+Here is a Python function that returns the n-th Fibonacci number iteratively:
+
+```python
+def fibonacci(n):
+    """
+    Returns the n-th Fibonacci number iteratively.
+
+    Args:
+        n (int): The position of the Fibonacci number to return.
+
+    Returns:
+        int: The n-th Fibonacci number.
+    """
+    if n <= 0:
+        raise ValueError("n must be a positive integer")
+    elif n == 1:
+        return 0
+    elif n == 2:
+        return 1
+
+    a, b = 0, 1
+   
+````
+
+**BFP4**
+
+````text
+**Fibonacci Function**
+=======================
+
+Here is a Python function that returns the n-th Fibonacci number using an iterative approach:
+
+```python
+def fibonacci(n):
+    """
+    Returns the n-th Fibonacci number.
+
+    Args:
+        n (int): The index of the Fibonacci number to return.
+
+    Returns:
+        int: The n-th Fibonacci number.
+    """
+    if n <= 1:
+        return n
+
+    a, b = 0, 1
+    for _ in range(2, n + 1):
+        a, b = b, a + b
+
+    return b
+```
+
+**Example
+````
+
+</details>
+
+<details><summary>r4_q 64-token samples</summary>
+
+**factual**
+
+````text
+The capital of Australia is actually a bit of a story. The country's capital is a bit of a compromise, and it was chosen for a number of reasons.
+
+The capital of Australia is actually a bit of a compromise, and it was chosen for a number of reasons.
+
+The country's capital is a bit of a
+````
+
+**math**
+
+````text
+To find the change, we need to calculate the total cost of the pens and then subtract the cost from the bill.
+
+Step 1: Calculate the total cost of the pens
+The cost of 7 pens is 7 x $3 = $21.
+
+Step 2: Subtract the cost from the bill
+The
+````
+
+**code**
+
+````text
+Here is a Python function that returns the n-th Fibonacci number iteratively:
+
+```python
+def fib(n):
+    a, b = 0, 1
+    for i in range(1, n + 1):
+        a, b = b, a + b
+    return b
+``
+
+This
+````
+
+**json**
+
+````text
+Here is the extracted information in JSON format:
+
+```json
+{
+  "name": "Alice",
+  "age": 34,
+  "city": "Lisbon"
+}
+```
+
+Note: I've assumed that "Lisbon" is a typo and the correct spelling is "Lisbon" (
+````
+
+</details>
+
+## Earlier 32-token generations
 
 Greedy 32-token completions. ⏎ marks a line break.
 
@@ -178,37 +649,29 @@ Greedy 32-token completions. ⏎ marks a line break.
 
 ## Single-P150a 70B projection (Llama-3.3-70B)
 
-| Item | Value |
-|---|---:|
-| Decoder body parameters | 68,451,041,280 |
-| Body bits per weight (`r3_fold`) | 3.245 |
-| Body size | 27.77 GB |
-| Embeddings + lm_head (2,101,346,304 params, BFP8 at 8.5 bpw) | 2.23 GB |
-| **Total weights** | **30.00 GB** |
-| Total weights with BF16 head and embeddings | 31.97 GB |
+| Item | `r3_fold` | `r4_down` |
+|---|---:|---:|
+| Decoder body parameters | 68,451,041,280 | 68,451,041,280 |
+| Body bits per weight | 3.245 | 3.300 |
+| Body size | 27.77 GB | 28.24 GB |
+| Embeddings + lm_head (BFP8 at 8.5 bpw) | 2.23 GB | 2.23 GB |
+| **Total weights** | **30.00 GB** | **30.47 GB** |
+| Total weights with BF16 head and embeddings | 31.97 GB | 32.44 GB |
 
-BFP8 KV cache for one sequence (80 layers × 2 × 1,024 values per token):
-
-| Context tokens | KV GB | Weights + KV GB | Left of 32 GB |
-|---:|---:|---:|---:|
-| 1,024 | 0.18 | 30.18 | 1.82 |
-| 2,048 | 0.36 | 30.35 | 1.65 |
-| 4,096 | 0.71 | 30.71 | 1.29 |
-| 8,192 | 1.43 | 31.42 | 0.58 |
-
-This fits only with a short context. Keeping the embedding table in host memory, since it is a lookup, would free another 1.12 GB. The usable DRAM on the card and runtime workspaces still need to be confirmed with a real 70B load.
+The measured card 0 allocation above confirms the `r4_down` projection. Keeping the embedding table in host memory, since it is a lookup, would free another 1.12 GB.
 
 ## QuietBox 2 300B+ projection
 
 Assumes four P150-class cards and 128 GB of nominal GDDR6. These are uniform-rate weight estimates and do not model a specific architecture or the embedding share.
 
-| Parameters | 2.85 bpw (`gptq`) | 3.245 bpw (`r3_fold`) | 2.5 bpw (all BFP2) | 4.5 bpw (BFP4) |
+| Parameters | 2.85 bpw (`gptq`) | 3.30 bpw (`r4_down`) | 2.5 bpw (all BFP2) | 4.5 bpw (BFP4) |
 |---:|---:|---:|---:|---:|
-| 300B | 107.0 | 121.7 | 93.8 | 168.8 |
-| 320B | 114.1 | 129.8 | 100.0 | 180.0 |
-| 350B | 124.8 | 142.0 | 109.4 | 196.9 |
+| 300B | 106.9 | 123.8 | 93.8 | 168.8 |
+| 320B | 114.0 | 132.0 | 100.0 | 180.0 |
+| 330B | 117.6 | 136.1 | 103.1 | 185.6 |
+| 350B | 124.7 | 144.4 | 109.4 | 196.9 |
 
-At `r3_fold`'s 3.245 bpw, a 300B model needs about 121.7 GB, leaving roughly 6.3 GB for KV cache and runtime. 300B is therefore the practical ceiling for this recipe. Beyond that, the rate has to drop toward about 2.85 bpw, which fits about 336B parameters in 120 GB.
+At 3.30 bpw a 300B model needs about 123.8 GB, leaving only about 4.2 GB for KV cache and runtime. Going past 300B needs a lower rate, around 2.85 bpw.
 
 ## Reproducing
 
@@ -227,6 +690,26 @@ python probes/generate_8b.py --recipe r3_fold --weights weights/r3_fold --out ge
 # Card 0 replay of the exact tile assignment
 TT_VISIBLE_DEVICES=0 python probes/bench_compressed_matmul.py --recipe r3_fold \
   --layout weights/layout/r3_fold.npz --weights weights/r3_fold --out mm3.json
+
+# Round 4 quality
+python probes/round4_8b.py --eval-text wiki_test.txt --calib-text wiki_train.txt \
+  --recipes r4_gate,r4_down,r4_q --target-bpw 3.30 --bfp8-head \
+  --out bake4b.json --layout-dir weights/layout --save-dir weights --save r4_down
+
+# BFP8 head check and 64-token generations
+python probes/eval_saved_8b.py --eval-text wiki_test.txt \
+  --models bf16=,bfp4=weights/bfp4,r3_fold=weights/r3_fold,r4_down=weights/r4_down --out eval4.json
+python probes/generate_r4.py --recipe r4_down --weights weights/r4_down --tokens 64 --bfp8-head --out gen64_r4_down.json
+
+# Card 0 accuracy and stack benchmarks
+TT_VISIBLE_DEVICES=0 python probes/bench_down_accuracy.py --layout weights/layout/r4_down.npz --weights weights/r4_down --out down4.json
+TT_VISIBLE_DEVICES=0 python probes/bench_stack_8b.py --recipe r4_down --layout weights/layout/r4_down.npz \
+  --weights weights/r4_down --sbk 64 --fp32 --out s8.json
+TT_VISIBLE_DEVICES=0 python probes/bench_stack_70b.py --recipe r4_down --layout weights/layout/r4_down.npz \
+  --sbk 64 --fp32 --kv 4096 --out s70.json
+
+# Dashboard charts
+python probes/plot_charts.py
 ```
 
 Saved per-layer weights occupy about 14 GB per recipe on disk.

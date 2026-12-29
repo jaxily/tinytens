@@ -17,6 +17,31 @@
 
 ---
 
+## Live Status & Key Results
+
+_Updated December 29, 2026. Full tables, methodology and samples are in [`docs/RESULTS.md`](docs/RESULTS.md)._
+
+| Area | Result |
+| :--- | :--- |
+| **Best recipe** | `r4_down` at **3.30 bpw**, 30.47 GB for Llama-3.3-70B with a BFP8 head |
+| **8B quality** | WikiText perplexity **18.14** (was 23.84 in Round 3; BFP4 is 10.28), **68.3%** top-1 match with BF16 |
+| **BFP8 head + embeddings** | Perplexity change of 0.015 or less |
+| **Kernel accuracy** | FP32 accumulation cuts `down_proj` error from 10.1% to **0.57%** at no latency cost |
+| **32-layer 8B on card 0** | **6.99 ms** per pass, **143 tok/s** projected, 3.88× default `ttnn.matmul` BFP8 |
+| **80-layer 70B on one P150a** | **29.31 GiB** used with BFP8 head and 4k KV cache, no OOM; **66.1 ms** per pass, **15.1 tok/s** projected |
+
+tok/s figures cover the linear weight matmuls only. The 70B run used synthetic weights in the winning layout, so it verifies fit and speed, not 70B quality.
+
+**Next:** push 8B perplexity below 15 at about 3.3 bpw, then run end-to-end on-card decode with real weights.
+
+![Card 0 speed](assets/chart-speed.png)
+
+![Quality progression](assets/chart-quality.png)
+
+![Memory fit](assets/chart-memory-fit.png)
+
+---
+
 ## Why TinyTens?
 
 A single Tenstorrent Blackhole P150a ships with **32 GB of GDDR6** (512 GB/s). Standard `BFP8` holds a 70B model across multiple cards, while sub-1-bit binary factorization methods (such as LittleBit or NanoQuant) require custom bitwise unpacking and still degrade heavily at 70B scale.
@@ -74,8 +99,9 @@ Initial 3-layer probe (`q_proj` + `gate_proj`) with `CompressedTensorAssigner`:
 
 - [x] **Phase 0 — Hardware & dtype preflight** (`probes/preflight.sh`, `probes/check_dtypes.py`)
 - [x] **Phase 1 — Single-card 8B & 70B allocation and bandwidth probes** (`probes/probe_8b_bfp2.py`, `probes/probe_70b_bfp2.py`)
-- [ ] **Phase 2 — Llama-3.1-8B quality & speed bake-off** *(in progress)* — flat vs. dynamic per-tile vs. Hadamard-rotated `BFP2` perplexity, prompt quality, and Blackhole `CompressedTensor` DRAM matmul benchmarks
-- [ ] **Phase 3 — Single-card Llama-3.3-70B** — apply the winning 8B recipe to 70B on a single 32 GB P150a (and compare against 2-card pipeline-parallel `BFP4`)
+- [ ] **Phase 2 — Llama-3.1-8B quality & speed bake-off** *(in progress, Round 4 complete)* — flat vs. dynamic per-tile vs. Hadamard-rotated `BFP2` perplexity, prompt quality, and Blackhole `CompressedTensor` DRAM matmul benchmarks
+- [ ] **Phase 3 — Single-card Llama-3.3-70B** *(layout fit and streaming speed verified)* — apply the winning 8B recipe to 70B on a single 32 GB P150a (and compare against 2-card pipeline-parallel `BFP4`)
+- [ ] **Phase 4 — QuietBox 2 300B+ & Low-KV Graph Retrieval**
 
 ---
 
@@ -93,7 +119,7 @@ TT_VISIBLE_DEVICES=0 python3 probes/probe_8b_bfp2.py --device-id 0
 TT_VISIBLE_DEVICES=0 python3 probes/probe_70b_bfp2.py --device-id 0
 ```
 
-See [`docs/PLAN.md`](docs/PLAN.md) for the full technical design and test methodology.
+See [`docs/PLAN.md`](docs/PLAN.md) for the full technical design and test methodology, and [`docs/RESULTS.md`](docs/RESULTS.md) for measured results.
 
 ---
 
