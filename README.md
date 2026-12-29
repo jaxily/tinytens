@@ -28,11 +28,12 @@ _Updated December 29, 2026. Full tables, methodology and samples are in [`docs/R
 | **BFP8 head + embeddings** | Perplexity change of 0.015 or less |
 | **Kernel accuracy** | FP32 accumulation cuts `down_proj` error from 10.1% to **0.57%** at no latency cost |
 | **32-layer 8B on card 0** | **6.99 ms** per pass, **143 tok/s** projected, 3.88× default `ttnn.matmul` BFP8 |
+| **End-to-end 8B decode on card 0** | **70.2 tok/s** (14.25 ms/token) with `r4_down` in 3.29 GiB, 65.1 tok/s with `bfp4`; 508/512 next tokens match CPU |
 | **80-layer 70B on one P150a** | **29.31 GiB** used with BFP8 head and 4k KV cache, no OOM; **66.1 ms** per pass, **15.1 tok/s** projected |
 
-tok/s figures cover the linear weight matmuls only. The 70B run used synthetic weights in the winning layout, so it verifies fit and speed, not 70B quality.
+Projected tok/s figures cover the linear weight matmuls only; the end-to-end decode row measures the full model. The 70B run used synthetic weights in the winning layout, so it verifies fit and speed, not 70B quality.
 
-**Next:** push 8B perplexity below 15 at about 3.3 bpw, then run end-to-end on-card decode with real weights.
+**Next:** push 8B perplexity below 15 at about 3.3 bpw and bring real Llama-3.3-70B weights onto the on-card decode runner.
 
 ![Card 0 speed](assets/chart-speed.png)
 

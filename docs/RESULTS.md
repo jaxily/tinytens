@@ -11,7 +11,9 @@ Measured December 28–29, 2026 on a Blackhole P150a (firmware 19.15.0, tt-kmd 2
 - **32-layer 8B stack on card 0:** `r4_down` runs all 224 linear matmuls in **6.99 ms**, a projected **143 tok/s** and 3.88× faster than default `ttnn.matmul` BFP8.
 - **80-layer 70B layout on one P150a:** the full layout, BFP8 head and embeddings, and a 4k BFP8 KV cache occupy **29.31 GiB** of 31.58 GiB usable DRAM with no OOM. One pass over the 80-layer weight stack takes **66.1 ms**, a projected **15.1 tok/s**.
 
-The tok/s figures time only the linear weight matmuls. Attention, norms, sampling and the lm_head are excluded, so end-to-end decode will be slower.
+- **End-to-end 8B decode on card 0:** the full model generates real text at **70.2 tok/s** (14.25 ms/token) with `r4_down` and 65.1 tok/s with `bfp4`, matching the CPU reference on 508 of 512 next-token choices.
+
+The projected tok/s figures for the 8B and 70B stacks time only the linear weight matmuls. The end-to-end figure includes attention, norms, the lm_head and host I/O.
 
 ![Card 0 speed](../assets/chart-speed.png)
 
@@ -264,6 +266,182 @@ No 70B checkpoint was loaded. Each 70B matrix takes the tile assignment of the m
 - The first matrix of each group matched its CPU reference with PCC 0.99999 and about 0.57% relative error.
 - `tt_therm_trip_count` stayed at 0 on both cards.
 - This verifies capacity and streaming speed only. 70B output quality has not been measured.
+
+## End-to-end Llama-3.1-8B decode on card 0
+
+`probes/decode_8b_card.py` runs the full 32-layer Llama-3.1-8B autoregressive decode loop on card 0 with real saved weights. All 7 linear projections of every layer run on the compressed DRAM streaming kernel with FP32 accumulation. q/k/v and gate/up are fused into one wider matrix each, so a layer takes four matmul launches. The lm_head runs on the same kernel as a BFP8 matrix. RMSNorm, RoPE, KV-cache attention, SiLU and the residual adds run on the card with stock ttnn ops, and `probes/kernels/decode_bridge.cpp` moves activations between the kernel's flat buffers and those ops. One whole token is replayed as a single device trace. The host only looks up the BFP8 embedding, sends the position and RoPE row, and takes the argmax of the returned logits.
+
+Both recipes use BFP8 embeddings and lm_head and a 256-token BF16 KV cache. Each prompt is prefilled one token at a time through the same decode step, then 64 tokens are generated greedily. Timing is the mean wall-clock time over the 252 steady-state decode steps.
+
+| Recipe | Body bpw | ms/token | tok/s | DRAM bytes | DRAM GiB |
+|---|---:|---:|---:|---:|---:|
+| `r4_down` | 3.30 | **14.25** | **70.2** | 3,535,591,936 | 3.29 |
+| `bfp4` | 4.50 | 15.37 | 65.1 | 4,562,272,768 | 4.25 |
+
+| DRAM allocation | `r4_down` bytes | `bfp4` bytes |
+|---|---:|---:|
+| Decoder weights and tile metadata | 2,928,941,056 | 3,955,621,888 |
+| BFP8 lm_head | 572,563,456 | 572,563,456 |
+| KV cache and RMSNorm weights | 34,086,912 | 34,086,912 |
+| **Total** | **3,535,591,936** | **4,562,272,768** |
+
+### Latency breakdown (ms per token)
+
+Each component was timed in its own trace across all 32 layers.
+
+| Component | `r4_down` | `bfp4` |
+|---|---:|---:|
+| 7 linear projections × 32 layers (compressed kernel) | 7.19 | 8.27 |
+| Layout bridges between matmul buffers and ttnn tensors | 2.01 | 2.04 |
+| RMSNorm (64 calls, including the bridge into the next matmul) | 1.54 | 1.55 |
+| RoPE, KV-cache update and attention | 1.29 | 1.29 |
+| Final RMSNorm and BFP8 lm_head | 1.25 | 1.28 |
+| Residual adds | 0.36 | 0.37 |
+| SiLU × up | 0.25 | 0.25 |
+| Whole token trace on card 0 | 14.02 | 15.11 |
+| Host input and logits readback | 0.15 | 0.17 |
+| **Measured end-to-end** | **14.25** | **15.37** |
+
+The weight matmuls take about half of each token. The rest is mostly the layout bridges, norms, attention and lm_head, so `r4_down` is 1.08× faster than `bfp4` end to end even though its matmuls are 1.15× faster. The earlier hybrid version (`--mode hybrid`), which runs the non-matmul ops on the host, took 49.6 ms per token (20.2 tok/s) on `r4_down`.
+
+### Agreement with the CPU reference
+
+The card's generated tokens were fed back through the CPU reference built on the same `step` function that `generate_r4.py` uses, with the same weights and BFP8 head.
+
+| Recipe | Prompt | Next-token agreement | Mean logit PCC | Mean KL |
+|---|---|---:|---:|---:|
+| `r4_down` | factual | 64/64 | 0.99959 | 0.0015 |
+| `r4_down` | math | 63/64 | 0.99952 | 0.0016 |
+| `r4_down` | code | 63/64 | 0.99900 | 0.0009 |
+| `r4_down` | json | 64/64 | 0.99910 | 0.0006 |
+| `bfp4` | factual | 63/64 | 0.99962 | 0.0012 |
+| `bfp4` | math | 64/64 | 0.99957 | 0.0008 |
+| `bfp4` | code | 64/64 | 0.99959 | 0.0007 |
+| `bfp4` | json | 63/64 | 0.99943 | 0.0008 |
+
+Overall, 508 of 512 next-token choices agree. Run one prompt at a time, `generate_r4.py` produces the identical 64-token text for 5 of the 8 generations. The other three (`r4_down` code, `bfp4` factual and `bfp4` json) diverge at a single token and continue from there. The batched 64-token samples earlier in this file were left-padded, so they can differ from these single-prompt runs.
+
+`tt_therm_trip_count` stayed at 0 on both cards before and after every run.
+
+### Text generated on card 0
+
+#### factual
+
+**`bfp4`**
+
+````text
+The capital of Australia is Canberra. Canberra was chosen as the capital of Australia in 1908, after a long and contentious process.
+
+Prior to 1908, the two largest cities in Australia, Sydney and Melbourne, were vying to become the capital. Sydney, which was the first European settlement in Australia, was
+````
+
+**`r4_down`**
+
+````text
+The capital of Australia is actually a bit of a story. Australia does not have a single capital city, but rather a number of capitals, depending on the state or territory.
+
+However, if you're referring to the capital of the country as a whole, the answer is actually a bit of a story. The capital of
+````
+
+#### math
+
+**`bfp4`**
+
+````text
+Here are the steps to calculate the change Maya gets:
+
+1. Calculate the total cost of the pens:
+7 pens x $3 per pen = $21
+2. Subtract the total cost from the $50 bill:
+$50 - $21 = $29
+3. The change Maya gets is $29.
+
+So
+````
+
+**`r4_down`**
+
+````text
+To find the amount of change Maya gets, we need to calculate the total cost of the pens she buys and then subtract that from the $50 bill.
+
+First, we need to find the total cost of the pens:
+
+The cost of 7 pens is: 7 x $3 = $21
+Next, we
+````
+
+#### code
+
+**`bfp4`**
+
+````text
+**Fibonacci Function**
+=======================
+
+Here is a Python function that returns the n-th Fibonacci number using an iterative approach:
+
+```python
+def fibonacci(n):
+    """
+    Returns the n-th Fibonacci number.
+
+    Args:
+        n (int): The index of the Fibonacci number to return.
+
+    Returns:
+       
+````
+
+**`r4_down`**
+
+````text
+Here is a Python function that returns the n-th Fibonacci number iteratively:
+
+```python
+def fib(n):
+    a, b = 0, 1
+    for _ in range(n):
+        a, b = b, a + b
+    return b
+```
+
+This function uses a for loop to
+````
+
+#### json
+
+**`bfp4`**
+
+````text
+Here is the extracted information in JSON format:
+
+```
+{
+  "name": "Alice",
+  "age": 34,
+  "city": "Lisbon"
+}
+```
+
+Note: I assumed "Lisbon" as the city, as it was mentioned in the context of "lives in Lisbon
+````
+
+**`r4_down`**
+
+````text
+Here is the extracted information in JSON format:
+
+```json
+{
+  "name": "Alice",
+  "age": 34,
+  "city": "Lisbon",
+  " occupation": "engineer"
+}
+```
+
+Note: I corrected the city name from "Lisbon" to "Lis
+````
 
 ## 64-token generations
 
@@ -707,6 +885,11 @@ TT_VISIBLE_DEVICES=0 python probes/bench_stack_8b.py --recipe r4_down --layout w
   --weights weights/r4_down --sbk 64 --fp32 --out s8.json
 TT_VISIBLE_DEVICES=0 python probes/bench_stack_70b.py --recipe r4_down --layout weights/layout/r4_down.npz \
   --sbk 64 --fp32 --kv 4096 --out s70.json
+
+# End-to-end decode on card 0
+TT_VISIBLE_DEVICES=0 python probes/decode_8b_card.py --recipe r4_down --layout weights/layout/r4_down.npz \
+  --weights weights/r4_down --tokens 64 --out dec_r4_down.json
+TT_VISIBLE_DEVICES=0 python probes/decode_8b_card.py --recipe bfp4 --weights weights/bfp4 --tokens 64 --out dec_bfp4.json
 
 # Dashboard charts
 python probes/plot_charts.py
