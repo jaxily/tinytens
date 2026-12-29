@@ -28,3 +28,18 @@ Recent `tt-metal` `main` exports `bfloat8_b`, `bfloat4_b`, `mxfp4`, and `mxint2`
 2. Matmul runs and returns finite output.
 3. Streaming bandwidth `>= 300 GB/s`.
 4. Device closes cleanly with no hung cores.
+
+## Roadmap
+
+Measured bake-off and hardware results are in [RESULTS.md](RESULTS.md).
+
+1. **Phase 0 — Hardware & dtype preflight.** Check firmware, PCIe links, host memory and available low-bit dtypes.
+2. **Phase 1 — Single-card 8B & 70B allocation and bandwidth probes.** Confirm 70B-sized weights and KV cache fit on one P150a.
+3. **Phase 2 — Llama-3.1-8B quality & speed bake-off.** Compare compression recipes on the full 8B model. Best result so far is `r3_fold` at 3.245 bpw on 70B geometry (perplexity 23.84 against 10.28 for BFP4). Next steps:
+   - Narrow the remaining quality gap with larger calibration sets, sequential calibration on compressed activations, and a bigger evaluation set.
+   - Run the full 8B model on the card with `DRAMStreamingMatmulCompressed`, including BFP8 embeddings and lm_head.
+4. **Phase 3 — Single-card Llama-3.3-70B.** Apply the winning recipe to 70B on one 32 GB P150a. At 3.245 bpw with a BFP8 head and embeddings the weights are 30.00 GB, so the initial target is a 2k–4k token context. Balance tile formats across DRAM banks and consider keeping embeddings in host memory.
+5. **Phase 4 — QuietBox 2 300B+ & Low-KV Graph Retrieval.**
+   - Scale the same per-tile compression across a four-card QuietBox 2 (about 128 GB GDDR6). A 300B model at 3.245 bpw is about 121.7 GB, so this is the current ceiling. Larger models need closer to 2.85 bpw or better compression of MoE experts.
+   - Keep KV cache small with Graphify-style graph retrieval: pull a compact subgraph of relevant facts into the prompt instead of long raw context.
+   - Measure KV cache size, prefill time and answer accuracy against plain long-context prompting on the same local model.
