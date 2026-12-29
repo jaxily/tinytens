@@ -23,19 +23,20 @@ _Updated December 29, 2026. Full tables, methodology and samples are in [`docs/R
 
 | Area | Result |
 | :--- | :--- |
-| **Best recipe** | `r4_down` at **3.30 bpw**, 30.47 GB for Llama-3.3-70B with a BFP8 head |
-| **8B quality** | WikiText perplexity **18.14** (was 23.84 in Round 3; BFP4 is 10.28), **68.3%** top-1 match with BF16 |
+| **Best recipe** | `r5_cal` at **3.30 bpw**, 30.47 GB for Llama-3.3-70B with a BFP8 head |
+| **8B quality** | WikiText perplexity **17.53** (was 18.14 in Round 4; BFP4 is 10.28), **70.9%** top-1 match with BF16 |
+| **Held-out 8B quality** | Perplexity **38.00** and KL **0.613** on 2,048 held-out tokens (was 41.05 and 0.704 with `r4_down`) |
 | **BFP8 head + embeddings** | Perplexity change of 0.015 or less |
 | **Kernel accuracy** | FP32 accumulation cuts `down_proj` error from 10.1% to **0.57%** at no latency cost |
 | **32-layer 8B on card 0** | **6.99 ms** per pass, **143 tok/s** projected, 3.88× default `ttnn.matmul` BFP8 |
-| **End-to-end 8B decode on card 0** | **86.9 tok/s** (11.51 ms/token, up from 70.2) with the fused decoder and `r4_down` in 3.29 GiB, 77.0 tok/s with `bfp4`; 509/512 next tokens match CPU |
+| **End-to-end 8B decode on card 0** | **87.9 tok/s** (11.37 ms/token) with the fused decoder and `r5_cal` in 3.29 GiB, 252/256 next tokens match CPU; `r4_down` 86.9 tok/s and `bfp4` 77.0 tok/s |
 | **80-layer 70B on one P150a** | **29.31 GiB** used with BFP8 head and 4k KV cache, no OOM; **66.1 ms** per pass, **15.1 tok/s** projected |
 | **End-to-end 70B decode on card 0** | **12.7 tok/s** (78.9 ms/token) for the full fused 80-layer decoder in 27.72 GiB, no OOM |
 | **Real 70B streaming pack** | 2 layers of `Llama-3.3-70B-Instruct` streamed and packed; on-card vs CPU PCC **≥ 0.99999** |
 
 Projected tok/s figures cover the linear weight matmuls only; the end-to-end decode rows measure the full model. The full 80-layer 70B runs used synthetic weights in the winning layout, so they verify fit and speed, not 70B quality.
 
-**Next:** push 8B perplexity below 15 at about 3.3 bpw and bring real Llama-3.3-70B weights onto the on-card decode runner.
+**Next:** pack all 80 layers of real Llama-3.3-70B-Instruct with `r5_cal` and run them on the on-card decode runner, and keep pushing 8B perplexity below 15 at about 3.3 bpw.
 
 ![Card 0 speed](assets/chart-speed.png)
 
@@ -102,7 +103,7 @@ Initial 3-layer probe (`q_proj` + `gate_proj`) with `CompressedTensorAssigner`:
 
 - [x] **Phase 0 — Hardware & dtype preflight** (`probes/preflight.sh`, `probes/check_dtypes.py`)
 - [x] **Phase 1 — Single-card 8B & 70B allocation and bandwidth probes** (`probes/probe_8b_bfp2.py`, `probes/probe_70b_bfp2.py`)
-- [ ] **Phase 2 — Llama-3.1-8B quality & speed bake-off** *(in progress, Round 4 complete)* — flat vs. dynamic per-tile vs. Hadamard-rotated `BFP2` perplexity, prompt quality, and Blackhole `CompressedTensor` DRAM matmul benchmarks
+- [ ] **Phase 2 — Llama-3.1-8B quality & speed bake-off** *(in progress, Round 5 complete)* — flat vs. dynamic per-tile vs. Hadamard-rotated `BFP2` perplexity, prompt quality, and Blackhole `CompressedTensor` DRAM matmul benchmarks
 - [ ] **Phase 3 — Single-card Llama-3.3-70B** *(end-to-end decode speed and 2-layer real-weight streaming pack verified)* — apply the winning 8B recipe to 70B on a single 32 GB P150a (and compare against 2-card pipeline-parallel `BFP4`)
 - [ ] **Phase 4 — QuietBox 2 300B+ & Low-KV Graph Retrieval**
 

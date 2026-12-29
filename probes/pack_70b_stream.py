@@ -5,8 +5,10 @@ finished layer is written as fused, bank-ordered compressed bytes that
 decode_llama_card.py --packed loads directly, and shards are deleted as soon as
 no remaining layer needs them.
 
-Calibration activations are carried forward through the compressed layers, so
-the pass is sequential. The run can be resumed: finished layers are skipped.
+Calibration activations are carried forward through the original BF16 layers,
+or through the compressed layers for a sequential recipe (r5_seq). The next
+shard is downloaded while the current layer is packed. The run can be resumed:
+finished layers are skipped.
 """
 from __future__ import annotations
 
@@ -19,6 +21,7 @@ import resource
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 import numpy as np
@@ -65,16 +68,46 @@ class Shards:
         self.index = json.load(open(os.path.join(root, "model.safetensors.index.json")))["weight_map"]
         self.downloaded = 0
         self.peak = 0
+        self.bg = None
+
+    def _fetch(self, s):
+        p = os.path.join(self.root, s)
+        if not os.path.exists(p):
+            t0 = time.time()
+            fetch(f"{self.base}/{s}", p)
+            sz = os.path.getsize(p)
+            self.downloaded += sz
+            print(f"fetched {s} {sz / 1e9:.2f} GB in {time.time() - t0:.0f}s", flush=True)
+
+    def prefetch(self, names):
+        """Start downloading the first missing shard among names in the background."""
+        if self.bg is not None:
+            return
+        for n in names:
+            s = self.index[n]
+            if not os.path.exists(os.path.join(self.root, s)):
+                err = []
+
+                def run():
+                    try:
+                        self._fetch(s)
+                    except BaseException as e:  # retried in the foreground by need()
+                        err.append(e)
+                t = threading.Thread(target=run, daemon=True)
+                t.start()
+                self.bg = (s, t)
+                return
+
+    def wait(self):
+        if self.bg is not None:
+            self.bg[1].join()
+            self.bg = None
 
     def need(self, names):
         for s in sorted({self.index[n] for n in names}):
-            p = os.path.join(self.root, s)
-            if not os.path.exists(p):
-                t0 = time.time()
-                fetch(f"{self.base}/{s}", p)
-                sz = os.path.getsize(p)
-                self.downloaded += sz
-                print(f"fetched {s} {sz / 1e9:.2f} GB in {time.time() - t0:.0f}s", flush=True)
+            if self.bg is not None and self.bg[0] == s:
+                self.wait()
+            self._fetch(s)
         self.peak = max(self.peak, sum(os.path.getsize(os.path.join(self.root, f)) for f in os.listdir(self.root) if f.endswith(".safetensors")))
 
     def get(self, name):
@@ -239,7 +272,7 @@ def sum_sq(w):
 
 def collect_lean(model, h, L, cs, block=0):
     """round5_8b.collect; with block set, the down_proj Hessian is kept block-diagonal."""
-    H, X = {}, {}
+    H, X, outs = {}, {}, []
     total = h.shape[0] * (h.shape[1] - 1)
     stride = max(1, total // 512)
 
@@ -257,11 +290,11 @@ def collect_lean(model, h, L, cs, block=0):
             g = cf.T @ cf
             H[name] = g if name not in H else H[name].add_(g)
     for i in range(0, h.shape[0], 4):
-        model.mlp_half(model.attn_half(h[i:i + 4], L, cs, tap), L, tap)
+        outs.append(model.mlp_half(model.attn_half(h[i:i + 4], L, cs, tap), L, tap))
     for n in list(H):
         if n != "dx":
             H[n] /= total
-    return H, {n: torch.cat(v)[:512] for n, v in X.items()}
+    return torch.cat(outs), H, {n: torch.cat(v)[:512] for n, v in X.items()}
 
 
 def quantize_layer(L0, H, X, ro, li, cfg, plan, cols=0, block=0):
@@ -339,7 +372,8 @@ def quantize_layer(L0, H, X, ro, li, cfg, plan, cols=0, block=0):
     gain = 1.0
     if cfg["gain"]:
         xs = (X["gu"] / s_gu)[:, ro]
-        y, yq = xs @ Gp, xs @ qdq_bfp2_mse(Gp)
+        y = xs @ Gp
+        yq = torch.cat([xs @ qdq_bfp2_mse(Gp[:, c:c + 4096]) for c in range(0, Gp.shape[1], 4096)], 1)
         gain = min(1.12, max(1.0, 1.0 + 0.5 * (float((yq * y).sum() / (yq * yq).sum()) - 1.0)))
         Up = Up / gain
     L["post_norm"] = (L0["post_norm"].float() / s_gu * gain).to(torch.bfloat16)
@@ -440,8 +474,10 @@ def main():
         cw = 256
         ids = tok(open(args.calib_text).read()[: args.calib_windows * cw * 8], add_special_tokens=False)["input_ids"]
         cb = torch.tensor([[tok.bos_token_id] + ids[i * cw:(i + 1) * cw] for i in range(args.calib_windows)])
-        emb = bfp8_table(sh.get("model.embed_tokens.weight"), "rows")
-        h = emb[cb].clone()
+        raw = sh.get("model.embed_tokens.weight")
+        emb = bfp8_table(raw, "rows")
+        h = (emb if cfg["seq"] else raw)[cb].clone()
+        del raw
         sh.need(layer_names(0))
         ro = first_order(model, h[:4], model.rope(h.shape[1]))
         torch.save(emb[:, ro].contiguous(), os.path.join(args.out, "emb.pt"))
@@ -449,11 +485,16 @@ def main():
         start, layout, stats = 0, {"residual_order": ro.numpy().astype(np.int32)}, []
     cs = model.rope(h.shape[1])
     stop = min(conf.nl, args.layers) if args.layers else conf.nl
+    for f in ("config.json", "tokenizer.json", "tokenizer_config.json"):
+        shutil.copy(os.path.join(args.work, f), os.path.join(args.out, f))
+    tail = ["model.norm.weight", "lm_head.weight"] if stop == conf.nl else []
     for li in range(start, stop):
         t0 = time.time()
         sh.need(layer_names(li))
+        rest = [n for j in range(li + 1, stop) for n in layer_names(j)] + tail
+        sh.prefetch(rest)
         L0 = model.layer(li)
-        H, X = collect_lean(model, h, L0, cs, args.down_block)
+        nxt, H, X = collect_lean(model, h, L0, cs, args.down_block)
         L, lay = quantize_layer(L0, H, X, ro, li, cfg, plan, args.awq_cols, args.down_block)
         del H, X
         ref = advance(model, h[:2], L0, cs)
@@ -461,7 +502,8 @@ def main():
         d0, d1 = ref.float() - h[:2].float(), new.float() - h[:2].float()
         rel = float(((d1 - d0) ** 2).sum() / (d0 ** 2).sum())
         del L0, ref, new, d0, d1
-        h = advance(model, h, L, cs)
+        h = advance(model, h, L, cs) if cfg["seq"] else nxt
+        del nxt
         packed = pack_layer(L, lay, li, nc)
         packed["in_norm"] = L["in_norm"][ro].contiguous()
         packed["post_norm"] = L["post_norm"][ro].contiguous()
@@ -475,14 +517,18 @@ def main():
         layout.update(lay)
         del L, packed
         gc.collect()
-        sh.release([n for j in range(li + 1, stop) for n in layer_names(j)] + (["model.norm.weight", "lm_head.weight"] if stop == conf.nl else []))
+        sh.release(rest)
         np.savez_compressed(os.path.join(args.out, "layout.npz"), **layout)
-        torch.save({"next": li + 1, "h": h, "ro": ro, "layout": layout, "stats": stats}, state_p)
+        torch.save({"next": li + 1, "h": h, "ro": ro, "layout": layout, "stats": stats}, state_p + ".tmp")
+        os.replace(state_p + ".tmp", state_p)
         rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20
         print(json.dumps(stats[-1]), f"peak_rss={rss:.1f}GiB", flush=True)
         if rss > 22:
             raise SystemExit("host RAM above 22 GiB; stopping")
+    sh.wait()
     if stop == conf.nl:
+        del h
+        gc.collect()
         nw = sh.get("model.norm.weight")
         hw = head_table(sh.get("lm_head.weight"), args.head_fmt)
         emb = torch.load(os.path.join(args.out, "emb.pt"))
@@ -493,7 +539,6 @@ def main():
             "awq_cols": args.awq_cols, "down_block": args.down_block,
             "downloaded_bytes": sh.downloaded, "peak_shard_bytes": sh.peak, "stats": stats}
     json.dump(meta, open(os.path.join(args.out, "packed.json"), "w"), indent=1)
-    shutil.copy(os.path.join(args.work, "config.json"), os.path.join(args.out, "config.json"))
 
 
 if __name__ == "__main__":
