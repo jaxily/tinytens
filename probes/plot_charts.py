@@ -1,0 +1,192 @@
+"""Render the TinyTens dashboard charts in assets/ from measured results."""
+import json
+import os
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib.patches import Patch
+
+BG, FG, MUTED, GRID = "#0B0E14", "#E2E8F0", "#94A3B8", "#1E293B"
+CYAN, AMBER, SLATE, VIOLET, TEAL = "#22D3EE", "#F97316", "#475569", "#A78BFA", "#0E7490"
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets")
+
+D = json.loads(r'''{"quality":[{"round":"R1","name":"mixed","ppl":118.68,"top1":40,"bpw":2.853},{"round":"R1","name":"mse","ppl":63.86,"top1":46,"bpw":2.853},{"round":"R2","name":"gptq","ppl":45.1,"top1":50.4,"bpw":2.853},{"round":"R2","name":"prot12","ppl":30.94,"top1":59.4,"bpw":3.048},{"round":"R3","name":"r3_fold","ppl":23.84,"top1":65,"bpw":3.245},{"round":"R4","name":"r4_awq","ppl":22.84,"top1":65.8,"bpw":3.3},{"round":"R4","name":"r4_mix","ppl":19.24,"top1":68,"bpw":3.3},{"round":"R4","name":"r4_down","ppl":18.14,"top1":68.3,"bpw":3.3}],"bf16":{"round":"ref","name":"BF16","ppl":9.37,"top1":100,"bpw":16},"bfp4":{"round":"ref","name":"BFP4","ppl":10.28,"top1":87.6,"bpw":4.5},"micro":[{"name":"ttnn BFP8","ms":0.1653,"gbps":377.5},{"name":"ttnn BFP4","ms":0.1188,"gbps":278.1},{"name":"CT BFP8","ms":0.1246,"gbps":500.7},{"name":"CT BFP4","ms":0.0705,"gbps":468.6},{"name":"r3_fold","ms":0.0611,"gbps":331.7},{"name":"r4_down fp32","ms":0.0592,"gbps":366.7}],"stack8":[{"name":"r4_down","ms":6.991556998400483,"tok_s":143.02965708908306,"gbps":414.670117208981,"bytes":2929270784},{"name":"ttnn_bfp8","ms":27.100789000542136,"tok_s":36.89929470245296,"gbps":273.67617200560585,"bytes":7416840192},{"name":"ttnn_bfp4","ms":23.99554099974921,"tok_s":41.67440942508658,"gbps":163.66287653364617,"bytes":3927179264}],"stack70":{"ms":66.07665500268922,"tok_s":15.133937999120892,"gbps":427.3814637688708,"total":33910295552,"body":28239937536,"meta":286916608,"head":2232680448,"kv2":356515840,"kv4":713031680,"bpw":3.300453814338235}}''')
+
+plt.rcParams.update({
+    "figure.facecolor": BG, "axes.facecolor": BG, "savefig.facecolor": BG,
+    "text.color": FG, "axes.labelcolor": FG, "xtick.color": FG, "ytick.color": FG,
+    "axes.edgecolor": GRID, "font.size": 11, "axes.titlesize": 13, "axes.titleweight": "bold",
+    "axes.titlepad": 14, "axes.spines.top": False, "axes.spines.right": False,
+    "legend.frameon": False, "font.family": "DejaVu Sans",
+})
+
+
+def save(fig, name):
+    fig.savefig(os.path.join(OUT, name), dpi=200)
+    plt.close(fig)
+
+
+def hgrid(ax):
+    ax.grid(axis="x", color=GRID, lw=0.8)
+    ax.set_axisbelow(True)
+
+
+def vgrid(ax):
+    ax.grid(axis="y", color=GRID, lw=0.8)
+    ax.set_axisbelow(True)
+
+
+def speed():
+    fig = plt.figure(figsize=(15, 8.6))
+    gs = fig.add_gridspec(2, 2, width_ratios=[1.25, 1], hspace=0.55, wspace=0.42,
+                          left=0.12, right=0.97, top=0.84, bottom=0.12)
+    fig.suptitle("Blackhole P150a card 0: compressed matmul speed", x=0.03, y=0.965, ha="left", fontsize=18, weight="bold")
+    fig.text(0.03, 0.905, "Single-token (M = 1) weight matmuls timed in a device trace. Decode tok/s covers the linear weight stack only.", color=MUTED, fontsize=11)
+
+    ax = fig.add_subplot(gs[:, 0])
+    m = D["micro"]
+    base = m[0]["ms"]
+    y = list(range(len(m)))[::-1]
+    cols = [SLATE, SLATE, TEAL, TEAL, CYAN, AMBER]
+    ax.barh(y, [r["ms"] for r in m], color=cols, height=0.62)
+    ax.set_yticks(y, [r["name"] for r in m])
+    for yi, r in zip(y, m):
+        ax.text(r["ms"] + 0.004, yi, f"{r['ms']:.4f} ms   {base / r['ms']:.2f}x   {r['gbps']:.0f} GB/s", va="center", fontsize=10)
+    ax.set_xlim(0, 0.31)
+    ax.set_xlabel("Latency per matmul (ms, lower is better)")
+    ax.set_title("Llama-3.1-8B layer 16 gate_proj (4096 x 14336)", loc="left")
+    hgrid(ax)
+    ax.tick_params(axis="y", length=0)
+
+    ax = fig.add_subplot(gs[0, 1])
+    names = {"ttnn_bfp8": "ttnn BFP8", "ttnn_bfp4": "ttnn BFP4", "r4_down": "TinyTens r4_down"}
+    s = sorted(D["stack8"], key=lambda r: r["tok_s"])
+    b8 = next(r["ms"] for r in s if r["name"] == "ttnn_bfp8")
+    yy = range(len(s))
+    ax.barh(yy, [r["tok_s"] for r in s], color=[AMBER if r["name"] == "r4_down" else SLATE for r in s], height=0.6)
+    ax.set_yticks(list(yy), [names[r["name"]] for r in s])
+    for yi, r in zip(yy, s):
+        ax.text(r["tok_s"] + 3, yi, f"{r['tok_s']:.1f} tok/s  ({r['ms']:.1f} ms, {b8 / r['ms']:.2f}x)", va="center", fontsize=10)
+    ax.set_xlim(0, 290)
+    ax.set_xticks([0, 50, 100, 150])
+    ax.set_xlabel("Projected decode tok/s")
+    ax.set_title("32-layer Llama-3.1-8B weight stack", loc="left")
+    hgrid(ax)
+    ax.tick_params(axis="y", length=0)
+
+    ax = fig.add_subplot(gs[1, 1])
+    ax.axis("off")
+    s70 = D["stack70"]
+    ax.set_title("80-layer Llama-3.3-70B layout on one P150a", loc="left")
+    items = [(f"{s70['tok_s']:.1f}", "projected tok/s", AMBER), (f"{s70['ms']:.1f} ms", "per 80-layer pass", CYAN),
+             (f"{s70['gbps']:.0f} GB/s", "effective bandwidth", CYAN)]
+    for i, (v, l, c) in enumerate(items):
+        x = 0.0 + i * 0.35
+        ax.text(x, 0.62, v, fontsize=22, weight="bold", color=c, transform=ax.transAxes)
+        ax.text(x, 0.42, l, fontsize=10.5, color=FG, transform=ax.transAxes)
+    ax.text(0, 0.12, "Synthetic weights in the r4_down 3.30 bpw tile layout,\nresident with BFP8 head, embeddings and 4k KV cache.",
+            fontsize=10, color=MUTED, transform=ax.transAxes, va="center", linespacing=1.5)
+    fig.text(0.03, 0.025, "ttnn = default ttnn.matmul. CT = DRAMStreamingMatmulCompressed. r4_down fp32 = multi-layer stack kernel with fp32 accumulation.",
+             color=MUTED, fontsize=9.5)
+    save(fig, "chart-speed.png")
+
+
+def quality():
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(15, 7.2), gridspec_kw=dict(wspace=0.18, left=0.06, right=0.98, top=0.80, bottom=0.19))
+    fig.suptitle("Llama-3.1-8B quality progression, Round 1 to Round 4", x=0.03, y=0.955, ha="left", fontsize=18, weight="bold")
+    fig.text(0.03, 0.89, "All 32 decoder layers. Round 4 recipes are scored with BFP8 embeddings and lm_head.", color=MUTED, fontsize=11)
+    q = D["quality"]
+    x = list(range(len(q)))
+    labels = [f"{r['name']}\n{r['round']}\n{r['bpw']:.3f} bpw" for r in q]
+    cols = [AMBER if r["name"] == "r4_down" else (CYAN if r["round"] == "R4" else TEAL) for r in q]
+
+    a1.bar(x, [r["ppl"] for r in q], color=cols, width=0.66)
+    for xi, r in zip(x, q):
+        a1.text(xi, r["ppl"] * 1.06, f"{r['ppl']:.1f}", ha="center", va="bottom", fontsize=10, weight="bold")
+    a1.set_yscale("log")
+    a1.set_ylim(5, 200)
+    a1.set_yticks([5, 10, 20, 50, 100, 200], ["5", "10", "20", "50", "100", "200"])
+    a1.minorticks_off()
+    a1.axhline(D["bf16"]["ppl"], color=FG, ls="--", lw=1.3, label=f"BF16  {D['bf16']['ppl']:.2f}")
+    a1.axhline(D["bfp4"]["ppl"], color=VIOLET, ls=":", lw=1.8, label=f"BFP4  {D['bfp4']['ppl']:.2f}")
+    a1.set_title("WikiText perplexity (log scale, lower is better)", loc="left")
+    a1.legend(loc="upper right")
+
+    a2.bar(x, [r["top1"] for r in q], color=cols, width=0.66)
+    for xi, r in zip(x, q):
+        a2.text(xi, r["top1"] + 1.5, f"{r['top1']:.1f}%", ha="center", va="bottom", fontsize=10, weight="bold")
+    a2.set_ylim(0, 125)
+    a2.set_yticks([0, 20, 40, 60, 80, 100])
+    a2.axhline(100, color=FG, ls="--", lw=1.3, label="BF16  100%")
+    a2.axhline(D["bfp4"]["top1"], color=VIOLET, ls=":", lw=1.8, label=f"BFP4  {D['bfp4']['top1']:.1f}%")
+    a2.set_title("Top-1 token agreement with BF16 (higher is better)", loc="left")
+    a2.legend(loc="upper left", ncol=2)
+
+    for a in (a1, a2):
+        a.set_xticks(x, labels, fontsize=8.5)
+        a.tick_params(axis="x", length=0)
+        vgrid(a)
+    fig.text(0.03, 0.035, "Labels show round and projected Llama-3.3-70B body bits per weight. Amber marks the Round 4 winner.", color=MUTED, fontsize=9.5)
+    save(fig, "chart-quality.png")
+
+
+def memory():
+    fig, (a1, a2) = plt.subplots(2, 1, figsize=(15, 8.4), gridspec_kw=dict(hspace=0.75, left=0.17, right=0.97, top=0.82, bottom=0.1))
+    fig.suptitle("Memory fit: one 32 GB P150a and a 128 GB QuietBox 2", x=0.03, y=0.96, ha="left", fontsize=18, weight="bold")
+    fig.text(0.03, 0.905, "P150a bars are measured card 0 allocations. QuietBox 2 bars are uniform-rate projections.", color=MUTED, fontsize=11)
+    s = D["stack70"]
+    G = 2 ** 30
+    rows = [("70B + 2k KV", s["kv2"]), ("70B + 4k KV", s["kv4"])]
+    for i, (lab, kv) in enumerate(rows):
+        yi = 1 - i
+        left = 0.0
+        parts = [(s["body"], CYAN, "Body weights"), (s["meta"], VIOLET, "Tile metadata"),
+                 (s["head"], AMBER, "BFP8 head + embed"), (kv, "#FBBF24", "BFP8 KV cache")]
+        for v, c, _ in parts:
+            a1.barh(yi, v / G, left=left, color=c, height=0.55, edgecolor=BG, lw=0.6)
+            left += v / G
+        free = s["total"] / G - left
+        a1.barh(yi, free, left=left, color=GRID, height=0.55, hatch="//", edgecolor=SLATE, lw=0.6)
+        a1.text(s["body"] / G / 2, yi, f"{s['body'] / G:.2f} GiB body weights at {s['bpw']:.2f} bpw", ha="center", va="center", color=BG, weight="bold")
+        a1.text(left + free / 2, yi, f"{free:.2f}\nfree", ha="center", va="center", fontsize=9.5, bbox=dict(facecolor=BG, edgecolor="none", pad=1.5))
+        a1.text(s["total"] / G + 0.4, yi, f"{left:.2f} GiB used\nKV {kv / G:.2f} GiB", va="center", fontsize=10)
+    a1.set_yticks([1, 0], [r[0] for r in rows])
+    a1.set_xlim(0, 38)
+    a1.set_xticks(range(0, 33, 4))
+    a1.set_ylim(-0.6, 1.6)
+    a1.axvline(s["total"] / G, color=FG, lw=1.2, ls="--")
+    a1.set_xlabel(f"GiB (usable DRAM on card 0: {s['total'] / G:.2f} GiB)")
+    a1.set_title("Single P150a: 80-layer Llama-3.3-70B layout (measured)", loc="left")
+    a1.legend(handles=[Patch(color=CYAN, label="Body weights"), Patch(color=VIOLET, label=f"Metadata + overhead {s['meta'] / G:.2f} GiB"),
+                       Patch(color=AMBER, label=f"BFP8 head + embed {s['head'] / G:.2f} GiB"), Patch(color="#FBBF24", label="BFP8 KV cache"),
+                       Patch(facecolor=GRID, edgecolor=SLATE, hatch="//", label="Free")],
+              loc="upper center", bbox_to_anchor=(0.42, -0.28), ncol=5, fontsize=9.5)
+    a1.tick_params(axis="y", length=0)
+
+    qrows = [("300B @ 3.30 bpw", 300, 3.30), ("300B @ 2.85 bpw", 300, 2.85), ("330B @ 2.85 bpw", 330, 2.85), ("300B @ BFP4", 300, 4.5)]
+    for i, (lab, n, bpw) in enumerate(qrows):
+        yi = len(qrows) - 1 - i
+        w = n * bpw / 8
+        c = CYAN if w <= 128 else "#7F1D1D"
+        a2.barh(yi, w, color=c, height=0.6)
+        a2.text(4, yi, f"{w:.1f} GB weights", va="center", color=BG if w <= 128 else FG, weight="bold")
+        if w <= 128:
+            a2.barh(yi, 128 - w, left=w, color=AMBER, height=0.6)
+            a2.text(130, yi, f"{128 - w:.1f} GB for KV + runtime", va="center", fontsize=10)
+        else:
+            a2.text(w + 2, yi, "does not fit", va="center", fontsize=10)
+    a2.axvline(128, color=FG, lw=1.2, ls="--")
+    a2.set_yticks(range(len(qrows)), [r[0] for r in qrows][::-1])
+    a2.set_xlim(0, 195)
+    a2.set_xticks([0, 32, 64, 96, 128, 160])
+    a2.set_xlabel("GB (nominal QuietBox 2 capacity: 128 GB)")
+    a2.set_title("QuietBox 2: 300B+ weight projection", loc="left")
+    a2.tick_params(axis="y", length=0)
+    save(fig, "chart-memory-fit.png")
+
+
+if __name__ == "__main__":
+    speed()
+    quality()
+    memory()
