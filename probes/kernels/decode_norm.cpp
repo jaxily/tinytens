@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: Apache-2.0
+// TinyTens flat residual-add + RMSNorm on one core, then broadcast to every matmul core.
+//
+// CB 0: residual in   CB 1: delta   CB 2: residual out (h + delta)
+// CB 3: gamma         CB 4: normalised output (the root core's matmul input)
+// With TT_ADD the residual is updated first; otherwise CB 0 is normalised directly.
+
+#include "models/demos/deepseek_v3_b1/unified_kernels/kernel_op_api.hpp"
+#include "models/demos/deepseek_v3_b1/unified_kernels/kernel_utils.hpp"
+#include "models/demos/deepseek_v3_b1/unified_kernels/rmsnorm.hpp"
+
+constexpr uint32_t NT = get_named_compile_time_arg_val("nt");
+constexpr bool FP32 = get_named_compile_time_arg_val("fp32") == 1;
+
+void kernel_main() {
+#if defined(COMPILE_FOR_NCRISC)
+    unified_kernels::setup_sharded_buffer(0, NT);
+#if defined(TT_ADD)
+    unified_kernels::setup_sharded_buffer(1, NT);
+#endif
+    unified_kernels::setup_sharded_buffer(3, NT);
+#elif defined(COMPILE_FOR_BRISC)
+    const uint32_t out = get_common_arg_val<uint32_t>(0);
+    const uint32_t table = get_common_arg_val<uint32_t>(1);
+    const uint32_t n = get_common_arg_val<uint32_t>(2);
+    cb_wait_front(4, NT);
+    const volatile tt_l1_ptr uint32_t* peers = reinterpret_cast<const volatile tt_l1_ptr uint32_t*>(table);
+    for (uint32_t i = 0; i < n; i++) {
+        noc_async_write(out, get_noc_addr(peers[i] & 0xFF, peers[i] >> 8, out), NT * 2048);
+    }
+    noc_async_write_barrier();
+    cb_pop_front(4, NT);
+#elif defined(COMPILE_FOR_TRISC)
+    deepseek_compute_kernel_init();
+#if defined(TT_ADD)
+    constexpr uint32_t X = 2;
+    reconfig_full_operand(0, 1);
+    pack_reconfig_data_format<true>(2);
+    add_init(0, 1);
+    cb_wait_front(0, NT);
+    cb_wait_front(1, NT);
+    cb_reserve_back(2, NT);
+    for (uint32_t i = 0; i < NT; i++) {
+        tile_regs_acquire();
+        add_tiles(0, 1, i, i, 0);
+        tile_regs_commit();
+        tile_regs_wait();
+        pack_tile(0, 2);
+        tile_regs_release();
+    }
+    cb_push_back(2, NT);
+    cb_pop_front(0, NT);
+    cb_pop_front(1, NT);
+#else
+    constexpr uint32_t X = 0;
+#endif
+    using CT = deepseek_b1_ops::RMSNorm::ComputeCTArgs<FP32, NT, false, X, 3, 4>;
+    deepseek_b1_ops::RMSNorm::ComputeArgs args{
+        .epsilon = get_common_arg_val<uint32_t>(0),
+        .scalar = get_common_arg_val<float>(1),
+    };
+    deepseek_b1_ops::RMSNorm::Op<CT, true, true> op;
+    op(args);
+#endif
+}

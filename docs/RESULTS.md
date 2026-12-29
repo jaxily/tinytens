@@ -11,7 +11,7 @@ Measured December 28–29, 2026 on a Blackhole P150a (firmware 19.15.0, tt-kmd 2
 - **32-layer 8B stack on card 0:** `r4_down` runs all 224 linear matmuls in **6.99 ms**, a projected **143 tok/s** and 3.88× faster than default `ttnn.matmul` BFP8.
 - **80-layer 70B layout on one P150a:** the full layout, BFP8 head and embeddings, and a 4k BFP8 KV cache occupy **29.31 GiB** of 31.58 GiB usable DRAM with no OOM. One pass over the 80-layer weight stack takes **66.1 ms**, a projected **15.1 tok/s**.
 
-- **End-to-end 8B decode on card 0:** the full model generates real text at **70.2 tok/s** (14.25 ms/token) with `r4_down` and 65.1 tok/s with `bfp4`, matching the CPU reference on 508 of 512 next-token choices.
+- **End-to-end 8B decode on card 0:** the fused decoder generates real text at **86.9 tok/s** (11.51 ms/token) with `r4_down`, up from 70.2 tok/s, and 77.0 tok/s with `bfp4`. It matches the CPU reference on 509 of 512 next-token choices.
 
 The projected tok/s figures for the 8B and 70B stacks time only the linear weight matmuls. The end-to-end figure includes attention, norms, the lm_head and host I/O.
 
@@ -442,6 +442,54 @@ Here is the extracted information in JSON format:
 
 Note: I corrected the city name from "Lisbon" to "Lis
 ````
+
+## Fused end-to-end Llama-3.1-8B decode on card 0
+
+`--mode fast` in `probes/decode_8b_card.py` removes most of the non-matmul overhead of the first on-card decoder. The residual stream stays in the matmul kernel's flat layout. `probes/kernels/decode_norm.cpp` does the residual add and RMSNorm on one core and broadcasts the result straight into every matmul core's input. `probes/kernels/decode_matmul.cpp` gathers its input and scatters its output into the consumer's layout inside the matmul launch, so the separate layout-bridge launches are gone. RoPE and attention use HiFi2, and attention runs with an 8 × 1 core grid and 64-token KV chunks. The weights, BFP8 head, 256-token KV cache and test prompts are unchanged.
+
+| Recipe | Decoder | ms/token | tok/s | Speedup |
+|---|---|---:|---:|---:|
+| `r4_down` | unfused (`--mode device`) | 14.25 | 70.2 | 1.00× |
+| `r4_down` | **fused (`--mode fast`)** | **11.51** | **86.9** | **1.24×** |
+| `bfp4` | unfused (`--mode device`) | 15.37 | 65.1 | 1.00× |
+| `bfp4` | fused (`--mode fast`) | 12.99 | 77.0 | 1.18× |
+
+DRAM use is the same as before: 3.29 GiB for `r4_down` and 4.25 GiB for `bfp4`. The median step was 11.50 ms for `r4_down` and 12.82 ms for `bfp4`.
+
+### Fused latency breakdown (ms per token)
+
+Each component was timed in its own trace across all 32 layers.
+
+| Component | `r4_down` | `bfp4` |
+|---|---:|---:|
+| gate + up matmul | 3.62 | 4.37 |
+| RoPE, KV, attention + o_proj | 2.46 | 2.46 |
+| down_proj matmul | 1.89 | 2.24 |
+| Final norm + lm_head | 1.19 | 1.19 |
+| q/k/v matmul | 1.16 | 1.10 |
+| Residual add + RMSNorm | 0.42 | 0.45 |
+| SiLU × up | 0.24 | 0.19 |
+| Host I/O | 0.13 | 0.33 |
+| Whole token trace on card 0 | 11.19 | 12.31 |
+| **Measured end-to-end** | **11.51** | **12.99** |
+| Reference: the 7 linear projections alone, unfused | 7.31 | 8.42 |
+
+In the unfused decoder, layout bridges, RMSNorm and residual adds took 3.91 ms together on `r4_down`. The fused residual add + RMSNorm now takes 0.42 ms, and the whole token trace dropped from 14.02 ms to 11.19 ms. Measured on its own, the fused norm kernel takes 8.6 µs at 4,096 dimensions and 12.2 µs at 8,192 dimensions.
+
+### Fused agreement with the CPU reference
+
+| Recipe | Prompt | Next-token agreement | Mean logit PCC | Mean KL |
+|---|---|---:|---:|---:|
+| `r4_down` | factual | 64/64 | 0.99944 | 0.0017 |
+| `r4_down` | math | 64/64 | 0.99931 | 0.0017 |
+| `r4_down` | code | 63/64 | 0.99875 | 0.0012 |
+| `r4_down` | json | 64/64 | 0.99873 | 0.0009 |
+| `bfp4` | factual | 63/64 | 0.99953 | 0.0015 |
+| `bfp4` | math | 64/64 | 0.99946 | 0.0008 |
+| `bfp4` | code | 64/64 | 0.99946 | 0.0012 |
+| `bfp4` | json | 63/64 | 0.99923 | 0.0011 |
+
+Overall, 509 of 512 next-token choices agree. The individual fused matmuls match their CPU reference with PCC 0.99999. `tt_therm_trip_count` stayed at 0 on both cards.
 
 ## 64-token generations
 
@@ -890,6 +938,11 @@ TT_VISIBLE_DEVICES=0 python probes/bench_stack_70b.py --recipe r4_down --layout 
 TT_VISIBLE_DEVICES=0 python probes/decode_8b_card.py --recipe r4_down --layout weights/layout/r4_down.npz \
   --weights weights/r4_down --tokens 64 --out dec_r4_down.json
 TT_VISIBLE_DEVICES=0 python probes/decode_8b_card.py --recipe bfp4 --weights weights/bfp4 --tokens 64 --out dec_bfp4.json
+
+# Fused end-to-end decode on card 0
+TT_VISIBLE_DEVICES=0 python probes/decode_8b_card.py --mode fast --recipe r4_down --layout weights/layout/r4_down.npz \
+  --weights weights/r4_down --tokens 64 --out fast_r4_down.json
+TT_VISIBLE_DEVICES=0 python probes/decode_8b_card.py --mode fast --recipe bfp4 --weights weights/bfp4 --tokens 64 --out fast_bfp4.json
 
 # Dashboard charts
 python probes/plot_charts.py
