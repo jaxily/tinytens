@@ -1,6 +1,6 @@
 # TinyTens Results: Llama-3.1-8B Bake-off on Blackhole P150a
 
-Measured December 28–29, 2026 on a Blackhole P150a (firmware 19.15.0, tt-kmd 2.11.0). All hardware runs used `TT_VISIBLE_DEVICES=0`. The accelerator runs completed cleanly and both cards reported zero thermal trips.
+Measured December 28–29, 2026 on a Blackhole P150a (firmware 19.15.0, tt-kmd 2.11.0). Hardware runs used `TT_VISIBLE_DEVICES=0` except where card 1 is named. The accelerator runs completed cleanly and both cards reported zero thermal trips.
 
 ## Summary
 
@@ -12,6 +12,8 @@ Measured December 28–29, 2026 on a Blackhole P150a (firmware 19.15.0, tt-kmd 2
 - **80-layer 70B layout on one P150a:** the full layout, BFP8 head and embeddings, and a 4k BFP8 KV cache occupy **29.31 GiB** of 31.58 GiB usable DRAM with no OOM. One pass over the 80-layer weight stack takes **66.1 ms**, a projected **15.1 tok/s**.
 
 - **End-to-end 8B decode on card 0:** the fused decoder generates real text at **86.9 tok/s** (11.51 ms/token) with `r4_down`, up from 70.2 tok/s, and 77.0 tok/s with `bfp4`. It matches the CPU reference on 509 of 512 next-token choices.
+- **End-to-end 70B decode on card 0:** the fused 80-layer Llama-3.3-70B decoder runs at **12.7 tok/s** (78.9 ms/token) in **27.72 GiB** with synthetic weights.
+- **Real 70B streaming pack:** the first 2 layers of `unsloth/Llama-3.3-70B-Instruct` were downloaded, packed and run on card 1 with PCC of at least 0.99999 against the CPU reference.
 
 The projected tok/s figures for the 8B and 70B stacks time only the linear weight matmuls. The end-to-end figure includes attention, norms, the lm_head and host I/O.
 
@@ -491,6 +493,74 @@ In the unfused decoder, layout bridges, RMSNorm and residual adds took 3.91 ms t
 
 Overall, 509 of 512 next-token choices agree. The individual fused matmuls match their CPU reference with PCC 0.99999. `tt_therm_trip_count` stayed at 0 on both cards.
 
+## End-to-end 80-layer Llama-3.3-70B decode on card 0
+
+`probes/decode_llama_card.py` is a config-driven version of the fused decoder. It reads the geometry and RoPE settings from a model's `config.json`. RMSNorm weights live in DRAM and the norm kernel fetches each one when needed, which keeps the 161 norms of a 70B model out of the root core's L1.
+
+This run used the geometry from `unsloth/Llama-3.3-70B-Instruct` (80 layers, hidden size 8,192, MLP size 28,672, 64 query heads, 8 KV heads) with synthetic weights in the resampled `r4_down` 3.30 bpw layout. Each token is one device trace covering all 80 layers and the BFP8 lm_head. The embedding table stays in host memory.
+
+| Measurement | Value |
+|---|---:|
+| Mean ms/token | **78.88** |
+| Median ms/token | 78.72 |
+| End-to-end tok/s | **12.7** |
+| Whole token trace on card 0 | 78.15 ms |
+| Linear projections alone, unfused | 67.42 ms |
+
+| DRAM allocation | Bytes | GiB |
+|---|---:|---:|
+| 80-layer body weights and tile metadata | 28,514,009,088 | 26.56 |
+| BFP8 lm_head | 1,145,118,720 | 1.07 |
+| 256-token BF16 KV cache and RMSNorm weights | 104,988,672 | 0.10 |
+| **Total** | **29,764,116,992** | **27.72** |
+| Usable DRAM on card 0 | 33,910,295,552 | 31.58 |
+
+| Component | ms per token |
+|---|---:|
+| gate + up matmul | 35.35 |
+| RoPE, KV, attention + o_proj | 11.94 |
+| down_proj matmul | 17.90 |
+| Final norm + lm_head | 2.34 |
+| q/k/v matmul | 7.85 |
+| Residual add + RMSNorm | 1.84 |
+| SiLU × up | 0.46 |
+
+- No OOM, and every logit was finite across 32 generated tokens.
+- The first matrix of each group matched its CPU reference with PCC 0.99999.
+- `tt_therm_trip_count` stayed at 0 on both cards.
+- Synthetic weights check fit and speed only. 70B output quality has not been measured.
+- Run on the real Llama-3.1-8B `r4_down` weights, the same config-driven runner reached 86.9 tok/s and matched the CPU reference on 32 of 32 tokens of the factual prompt.
+
+## Real Llama-3.3-70B streaming pack
+
+`probes/pack_70b_stream.py` downloads a Hugging Face checkpoint one safetensors shard at a time, quantizes and packs each layer, and deletes every shard that no remaining layer needs. Calibration activations are carried through the already-compressed layers.
+
+The test packed the first 2 layers of `unsloth/Llama-3.3-70B-Instruct` with the `r5_obs` recipe at a 3.30 bpw whole-model target. To keep the test short and within host memory, it used 8 calibration windows, searched AWQ scales on 1,024 output columns and used a 4,096-wide block-diagonal Hessian for `down_proj`.
+
+| Layer | Packed bytes | bpw | Layer output error (relative MSE) |
+|---:|---:|---:|---:|
+| 0 | 364,850,176 | 3.41 | 0.106 |
+| 1 | 368,467,968 | 3.45 | 0.006 |
+
+- Two raw shards were downloaded (4.58 GB and 4.66 GB). At most 9.25 GB of raw shards were on disk, and none remained after the run.
+- Peak host memory was 9.1 GiB. Layer 0 took 116 s on 4 CPU threads.
+- The early layers sit above 3.30 bpw because the KL-weighted budget gives them more bits.
+
+`probes/check_packed.py` then ran every packed matrix on card 1 and compared it with the CPU reference:
+
+| Layer | Group | Shape [K, N] | PCC | Relative error |
+|---:|---|---|---:|---:|
+| 0 | qkv | 8,192 × 10,240 | 0.999994 | 0.63% |
+| 1 | qkv | 8,192 × 10,240 | 0.999991 | 0.58% |
+| 0 | o | 8,192 × 8,192 | 0.999992 | 0.57% |
+| 1 | o | 8,192 × 8,192 | 0.999992 | 0.58% |
+| 0 | gu | 8,192 × 57,344 | 0.999992 | 0.58% |
+| 1 | gu | 8,192 × 57,344 | 0.999992 | 0.56% |
+| 0 | down | 28,672 × 8,192 | 0.999992 | 0.59% |
+| 1 | down | 28,672 × 8,192 | 0.999993 | 0.57% |
+
+All 8 checks passed with PCC of at least 0.999991, and `tt_therm_trip_count` stayed at 0.
+
 ## 64-token generations
 
 Greedy 64-token completions. BF16 and BFP4 use a BF16 head; `r4_down` uses BFP8 embeddings and lm_head.
@@ -943,6 +1013,13 @@ TT_VISIBLE_DEVICES=0 python probes/decode_8b_card.py --recipe bfp4 --weights wei
 TT_VISIBLE_DEVICES=0 python probes/decode_8b_card.py --mode fast --recipe r4_down --layout weights/layout/r4_down.npz \
   --weights weights/r4_down --tokens 64 --out fast_r4_down.json
 TT_VISIBLE_DEVICES=0 python probes/decode_8b_card.py --mode fast --recipe bfp4 --weights weights/bfp4 --tokens 64 --out fast_bfp4.json
+
+# Config-driven 70B decode and streaming pack
+TT_VISIBLE_DEVICES=0 python probes/decode_llama_card.py --synthetic --config llama70b/config.json --recipe r4_down \
+  --layout weights/layout/r4_down.npz --tokens 32 --out s70f.json
+python probes/pack_70b_stream.py --work shards70 --out weights/p70 --calib-text calib5.txt --calib-windows 8 \
+  --layers 2 --save-ref --awq-cols 1024 --down-block 4096
+TT_VISIBLE_DEVICES=1 python probes/check_packed.py --packed weights/p70 --out c70.json
 
 # Dashboard charts
 python probes/plot_charts.py

@@ -1,0 +1,500 @@
+"""Stream a Llama-family checkpoint from Hugging Face and pack it layer by layer.
+
+Only the safetensors shards that hold the current layer are kept on disk. Each
+finished layer is written as fused, bank-ordered compressed bytes that
+decode_llama_card.py --packed loads directly, and shards are deleted as soon as
+no remaining layer needs them.
+
+Calibration activations are carried forward through the compressed layers, so
+the pass is sequential. The run can be resumed: finished layers are skipped.
+"""
+from __future__ import annotations
+
+import argparse
+import gc
+import json
+import math
+import os
+import resource
+import shutil
+import subprocess
+import sys
+import time
+
+import numpy as np
+import torch
+from safetensors import safe_open
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import stack_matmul as S  # noqa: E402
+from bakeoff_8b import ATTN, MLP, hf, kn  # noqa: E402
+from bfp import FMT_INDEX, PROJS, proj_name, qdq_bfp2_mse  # noqa: E402
+from decode_8b_card import GROUPS, head_table  # noqa: E402
+from decode_llama_card import Config  # noqa: E402
+from llama_stream import Llama  # noqa: E402
+from round3_8b import balance_mlp_layout, bank_bytes  # noqa: E402
+from round4_8b import awq_scale, bfp4_mse, bfp8_table, select_tiles, tile_scores  # noqa: E402
+from round5_8b import BIAS, DAMP, RECIPES, advance, gptq_inv, inverse_h, layer_weights  # noqa: E402
+
+HF = "https://huggingface.co"
+
+
+def fetch(url, dst):
+    tmp = dst + ".part"
+    for attempt in range(8):
+        r = subprocess.run(["curl", "-fsSL", "--connect-timeout", "20", "--speed-limit", "100000", "--speed-time", "30",
+                            "-C", "-", "-o", tmp, url])
+        if r.returncode == 0:
+            os.replace(tmp, dst)
+            return
+        if r.returncode == 33 and os.path.exists(tmp):
+            os.remove(tmp)
+        time.sleep(3)
+    raise SystemExit(f"download failed: {url}")
+
+
+class Shards:
+    def __init__(self, repo, rev, root):
+        self.base = f"{HF}/{repo}/resolve/{rev}"
+        self.root = root
+        os.makedirs(root, exist_ok=True)
+        for f in ("config.json", "model.safetensors.index.json", "tokenizer.json", "tokenizer_config.json"):
+            p = os.path.join(root, f)
+            if not os.path.exists(p):
+                fetch(f"{self.base}/{f}", p)
+        self.index = json.load(open(os.path.join(root, "model.safetensors.index.json")))["weight_map"]
+        self.downloaded = 0
+        self.peak = 0
+
+    def need(self, names):
+        for s in sorted({self.index[n] for n in names}):
+            p = os.path.join(self.root, s)
+            if not os.path.exists(p):
+                t0 = time.time()
+                fetch(f"{self.base}/{s}", p)
+                sz = os.path.getsize(p)
+                self.downloaded += sz
+                print(f"fetched {s} {sz / 1e9:.2f} GB in {time.time() - t0:.0f}s", flush=True)
+        self.peak = max(self.peak, sum(os.path.getsize(os.path.join(self.root, f)) for f in os.listdir(self.root) if f.endswith(".safetensors")))
+
+    def get(self, name):
+        self.need([name])
+        with safe_open(os.path.join(self.root, self.index[name]), framework="pt") as f:
+            return f.get_tensor(name)
+
+    def release(self, keep):
+        live = {self.index[n] for n in keep}
+        for f in os.listdir(self.root):
+            if f.endswith(".safetensors") and f not in live:
+                os.remove(os.path.join(self.root, f))
+
+
+class StreamLlama(Llama):
+    def __init__(self, shards):
+        c = Config(os.path.join(shards.root, "config.json"))
+        self.cfg, self.W, self.dtype = c.cfg, shards, torch.bfloat16
+        self.nh, self.nkv, self.hd, self.eps, self.nl = c.nh, c.nkv, c.hd, c.eps, c.nl
+        self.inv_freq = c.inv_freq
+        self.conf = c
+
+
+def layer_names(li):
+    return [proj_name(li, p) for p, _ in PROJS] + [f"model.layers.{li}.input_layernorm.weight",
+                                                    f"model.layers.{li}.post_attention_layernorm.weight"]
+
+
+def plan_for(cfg, conf, target, lw):
+    dims = conf.dims
+    attn = sum(dims[p][0] * dims[p][1] for p in ATTN)
+    body = sum(k * n for k, n in dims.values())
+
+    def build(sc):
+        out = {}
+        for li in range(conf.nl):
+            depth = lw[li] if cfg["kl"] else 1.15 - 0.3 * li / (conf.nl - 1)
+            for p in MLP:
+                k, n = dims[p]
+                tot = (k // 32) * (n // 32)
+                out[(li, p)] = min(tot, int(math.floor(min(1.0, sc * BIAS[p] * depth) * tot + 1e-9)))
+        return out
+
+    def bpw(pl):
+        bits = attn * 4.5 * conf.nl
+        for (li, p), keep in pl.items():
+            k, n = dims[p]
+            bits += k * n * 2.5 + keep * 1024 * 2.0
+        return bits / (body * conf.nl)
+    lo, hi = 0.0, 3.0
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        if bpw(build(mid)) <= target:
+            lo = mid
+        else:
+            hi = mid
+    return build(lo)
+
+
+def first_order(model, h, cs):
+    """Residual order from layer 0, fixed before any layer is packed."""
+    L = model.layer(0)
+    h1 = model.attn_half(h, L, cs)
+    x = model.norm(h1, L["post_norm"])[:, 1:].float()
+    w2 = torch.zeros(x.shape[-1])
+    for p in ("gate_proj", "up_proj"):
+        for r in range(0, L[p].shape[0], 1024):
+            w2 += (L[p][r:r + 1024].float() ** 2).sum(0)
+    s = (x ** 2).mean((0, 1)) * w2
+    t = torch.argsort(s, descending=True).view(-1, 32)
+    perm = torch.arange(t.shape[0]).view(-1, 8).T.reshape(-1)
+    return t[perm].reshape(-1)
+
+
+def chunked(fn, w, rows=256):
+    out = torch.empty_like(w)
+    for r in range(0, w.shape[0], rows):
+        out[r:r + rows] = fn(w[r:r + rows])
+    return out
+
+
+def scores(w, dh):
+    return torch.cat([tile_scores(w[r:r + 256], dh[r:r + 256]) for r in range(0, w.shape[0], 256)])
+
+
+def awq(ws, x, fmt="bfp2", cols=0):
+    """awq_scale, optionally searched on an even subsample of output columns."""
+    if cols:
+        ws = [w if w.shape[1] <= cols else w[:, (torch.linspace(0, w.shape[1] // 32 - 1, cols // 32).long()[:, None] * 32 + torch.arange(32)).reshape(-1)] for w in ws]
+    return awq_scale(ws, x, fmt)[0]
+
+
+def perm_cov(h, s, order):
+    inv = 1.0 / s
+    out = torch.empty_like(h)
+    c = inv[order]
+    for r in range(0, h.shape[0], 1024):
+        idx = order[r:r + 1024]
+        out[r:r + 1024] = h[idx][:, order] * inv[idx][:, None] * c[None]
+    return out
+
+
+def inv_h(h, damp):
+    """inverse_h that raises the damping until the Hessian factorizes."""
+    for _ in range(6):
+        try:
+            return inverse_h(h, damp)
+        except torch.linalg.LinAlgError:
+            damp *= 2
+            print(f"raising GPTQ damping to {damp}", flush=True)
+    return inverse_h(h, damp)
+
+
+def gptq_lean(w, h, keep, damp, obs=False, banks=0, tile_order=True, inv=None, block=0):
+    """tiled5 with chunked tile scoring and an optional block-diagonal Hessian."""
+    k, n = w.shape
+    kt = k // 32
+    dh = torch.diag(h).clone() if isinstance(h, torch.Tensor) else torch.cat([torch.diag(b) for b in h])
+    tot = kt * (n // 32)
+    if block and k > block:
+        blocks = h if isinstance(h, list) else [h[i:i + block, i:i + block].clone() for i in range(0, k, block)]
+        invs = [inv_h(b, damp) for b in blocks]
+        del blocks
+        di = torch.cat([torch.diag(Hi) for Hi, _ in invs])
+        t4 = torch.ones(kt, n // 32, dtype=torch.bool) if keep >= tot else select_tiles(scores(w, 1.0 / di if obs else dh), keep, banks)
+        q = torch.empty_like(w)
+        for j, (Hi, dead) in enumerate(invs):
+            r0 = j * block
+            wb = w[r0:r0 + block].clone()
+            wb[dead] = 0
+            q[r0:r0 + block] = gptq_inv(wb, Hi, t4[r0 // 32:(r0 + wb.shape[0]) // 32])
+            invs[j] = None
+        return q, np.where(t4.numpy(), FMT_INDEX["bfp4"], FMT_INDEX["bfp2"]).astype(np.int8)
+    Hi, dead = inv if inv is not None else inv_h(h, damp)
+    t4 = torch.ones(kt, n // 32, dtype=torch.bool) if keep >= tot else select_tiles(scores(w, 1.0 / torch.diag(Hi) if obs else dh), keep, banks)
+    imp = dh * sum_sq(w)
+    inner = torch.argsort(imp.view(kt, 32), dim=1, descending=True)
+    rows = torch.argsort(imp.view(kt, 32).sum(1), descending=True) if tile_order else torch.arange(kt)
+    order = (inner[rows] + rows[:, None] * 32).reshape(-1)
+    ww = w[order]
+    ww[dead[order]] = 0
+    Hp = perm_rows(Hi, order)
+    if inv is None:
+        del Hi
+    qs = gptq_inv(ww, Hp, t4[rows])
+    del Hp, ww
+    q = torch.empty_like(w)
+    q[order] = qs
+    return q, np.where(t4.numpy(), FMT_INDEX["bfp4"], FMT_INDEX["bfp2"]).astype(np.int8)
+
+
+def perm_rows(h, order):
+    out = torch.empty_like(h)
+    for r in range(0, h.shape[0], 1024):
+        out[r:r + 1024] = h[order[r:r + 1024]][:, order]
+    return out
+
+
+def sum_sq(w):
+    return torch.cat([(w[r:r + 1024] ** 2).sum(1) for r in range(0, w.shape[0], 1024)])
+
+
+def collect_lean(model, h, L, cs, block=0):
+    """round5_8b.collect; with block set, the down_proj Hessian is kept block-diagonal."""
+    H, X = {}, {}
+    total = h.shape[0] * (h.shape[1] - 1)
+    stride = max(1, total // 512)
+
+    def tap(name, x):
+        xx = x[:, 1:].reshape(-1, x.shape[-1])
+        X.setdefault(name, []).append(xx[::stride].float().clone())
+        for j in range(0, xx.shape[0], 512):
+            c = xx[j:j + 512]
+            if name == "d" and block:
+                acc = H.setdefault("d", torch.zeros(c.shape[1]))
+                acc += (c.float() ** 2).sum(0)
+                H.setdefault("dx", []).append(c.clone())
+                continue
+            cf = c.float()
+            g = cf.T @ cf
+            H[name] = g if name not in H else H[name].add_(g)
+    for i in range(0, h.shape[0], 4):
+        model.mlp_half(model.attn_half(h[i:i + 4], L, cs, tap), L, tap)
+    for n in list(H):
+        if n != "dx":
+            H[n] /= total
+    return H, {n: torch.cat(v)[:512] for n, v in X.items()}
+
+
+def quantize_layer(L0, H, X, ro, li, cfg, plan, cols=0, block=0):
+    L, lay = dict(L0), {}
+
+    def put(p, q, a, k=None, n=None):
+        L[p] = hf(q)
+        lay[f"{li}.{p}.a"] = a
+        if k is not None:
+            lay[f"{li}.{p}.k"] = k.numpy().astype(np.int32)
+        if n is not None:
+            lay[f"{li}.{p}.n"] = n.numpy().astype(np.int32)
+
+    s_qkv = awq([kn(L0[p]) for p in ("q_proj", "k_proj", "v_proj")], X["qkv"], "bfp4", cols)
+    L["in_norm"] = (L0["in_norm"].float() / s_qkv).to(torch.bfloat16)
+    Hq = perm_cov(H.pop("qkv"), s_qkv, ro)
+    iq = inv_h(Hq, DAMP["attn"]) if cfg["attn"] == "gptq" else None
+    for p in ATTN:
+        Kp = kn(L0[p])
+        k, n = Kp.shape
+        w, hp = (Kp[:, ro], H["o"]) if p == "o_proj" else ((Kp * s_qkv[:, None])[ro], Hq)
+        del Kp
+        if cfg["attn"] == "gptq":
+            q, _ = gptq_lean(w, hp, (k // 32) * (n // 32), DAMP["attn"], inv=None if p == "o_proj" else iq)
+        else:
+            q = chunked(bfp4_mse, w)
+        del w
+        o = torch.empty_like(q)
+        a = np.full((k // 32, n // 32), FMT_INDEX["bfp4"], np.int8)
+        if p == "o_proj":
+            o[:, ro] = q
+            put(p, o, a, n=ro)
+        else:
+            o[ro] = q
+            put(p, o, a, k=ro)
+        del q, o
+    del Hq, iq
+    H.pop("o")
+    gc.collect()
+
+    s_gu = awq([kn(L0["gate_proj"]), kn(L0["up_proj"])], X["gu"], cols=cols)
+    s_d = awq([kn(L0["down_proj"])], X["d"], cols=cols)
+    Hd = H.pop("d")
+    dd = (Hd if block else torch.diag(Hd)) / s_d ** 2
+    Dw = L0["down_proj"]
+    dsq = torch.zeros(Dw.shape[1])
+    for r in range(0, Dw.shape[0], 1024):
+        dsq += (Dw[r:r + 1024].float() ** 2).sum(0)
+    dorder = torch.argsort(dd * dsq * s_d ** 2, descending=True)
+    blocks = dorder.view(-1, 128)
+    gm = torch.cat([L0["gate_proj"][r:r + 1024].float().abs().mean(1) for r in range(0, L0["gate_proj"].shape[0], 1024)])
+    dorder = blocks.gather(1, torch.argsort(gm[blocks], dim=1)).reshape(-1)
+    if block:
+        dx = H.pop("dx")
+        tot = sum(c.shape[0] for c in dx)
+        sc = 1.0 / s_d[dorder]
+        Hdp = []
+        for i in range(0, len(dorder), block):
+            idx = dorder[i:i + block]
+            b = torch.zeros(len(idx), len(idx))
+            for c in dx:
+                cc = c[:, idx].float()
+                b.addmm_(cc.T, cc)
+            b /= tot
+            s_ = sc[i:i + block]
+            Hdp.append(b * s_[:, None] * s_[None])
+        del dx
+    else:
+        Hdp = perm_cov(Hd, s_d, dorder)
+    del Hd
+    gc.collect()
+    Gp = kn(L0["gate_proj"][dorder][:, ro]) * s_gu[ro][:, None]
+    Up = kn(L0["up_proj"][dorder][:, ro]) * s_gu[ro][:, None] / s_d[dorder][None]
+    Hg = perm_cov(H.pop("gu"), s_gu, ro)
+    gain = 1.0
+    if cfg["gain"]:
+        xs = (X["gu"] / s_gu)[:, ro]
+        y, yq = xs @ Gp, xs @ qdq_bfp2_mse(Gp)
+        gain = min(1.12, max(1.0, 1.0 + 0.5 * (float((yq * y).sum() / (yq * yq).sum()) - 1.0)))
+        Up = Up / gain
+    L["post_norm"] = (L0["post_norm"].float() / s_gu * gain).to(torch.bfloat16)
+    ig = inv_h(Hg, DAMP["gate_proj"])
+    for p in ("gate_proj", "up_proj"):
+        W = Gp if p == "gate_proj" else Up
+        q, a = gptq_lean(W, Hg, plan[(li, p)], DAMP[p], cfg["obs"], inv=ig)
+        o = torch.empty_like(q)
+        o[ro[:, None], dorder[None]] = q
+        put(p, o, a, k=ro, n=dorder)
+        del q, o, W
+        if p == "gate_proj":
+            Gp = None
+        else:
+            Up = None
+        gc.collect()
+    del ig, Hg
+    gc.collect()
+    Dp = kn(L0["down_proj"][ro][:, dorder]) * s_d[dorder][:, None]
+    q, a = gptq_lean(Dp, Hdp, plan[(li, "down_proj")], DAMP["down_proj"], cfg["obs"], banks=8, tile_order=False, block=block)
+    del Dp, Hdp
+    o = torch.empty_like(q)
+    o[dorder[:, None], ro[None]] = q
+    put("down_proj", o, a, k=dorder, n=ro)
+    balance_mlp_layout(lay, li)
+    return L, lay
+
+
+def pack_fused(parts, asg, nc):
+    """Pack fuse(parts) one DRAM bank at a time to bound host memory."""
+    out, per = [], nc // 8
+    for bank in range(8):
+        cs = range(bank * per, (bank + 1) * per)
+        w = torch.cat([p[:, c * (p.shape[1] // nc):(c + 1) * (p.shape[1] // nc)] for c in cs for p in parts], 1)
+        a = np.concatenate([x[:, c * (x.shape[1] // nc):(c + 1) * (x.shape[1] // nc)] for c in cs for x in asg], 1)
+        out.append(S.pack_matrix(w, a, banks=1)[0])
+    return out
+
+
+def pack_layer(L, lay, li, nc):
+    out = {}
+    for name, projs in GROUPS.items():
+        mats, asg = [], []
+        for p in projs:
+            enc = L[p].T
+            k, n = lay.get(f"{li}.{p}.k"), lay.get(f"{li}.{p}.n")
+            if k is not None:
+                enc = enc[torch.from_numpy(k.astype(np.int64))]
+            if n is not None:
+                enc = enc[:, torch.from_numpy(n.astype(np.int64))]
+            mats.append(enc)
+            asg.append(lay[f"{li}.{p}.a"])
+        parts = pack_fused(mats, asg, nc)
+        out[name] = [torch.from_numpy(b) for b in parts]
+        del mats
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--repo", default="unsloth/Llama-3.3-70B-Instruct")
+    ap.add_argument("--rev", default="main")
+    ap.add_argument("--recipe", default="r5_obs", choices=sorted(RECIPES))
+    ap.add_argument("--work", required=True, help="scratch directory for raw shards")
+    ap.add_argument("--out", required=True, help="directory for packed layers")
+    ap.add_argument("--calib-text", required=True)
+    ap.add_argument("--calib-windows", type=int, default=32)
+    ap.add_argument("--target-bpw", type=float, default=3.30)
+    ap.add_argument("--ablation", default="out/abl5.json")
+    ap.add_argument("--layers", type=int, default=0, help="stop after this many layers (0 = all)")
+    ap.add_argument("--cpb", type=int, default=4)
+    ap.add_argument("--head-fmt", default="bfp8", choices=["bfp8", "bfp4"])
+    ap.add_argument("--keep-ref", type=int, default=0, help="also save dequantized weights of the first N layers for checks")
+    ap.add_argument("--save-ref", action="store_true", help="save dequantized weights of every packed layer for checks")
+    ap.add_argument("--awq-cols", type=int, default=0, help="search AWQ scales on this many output columns (0 = all)")
+    ap.add_argument("--down-block", type=int, default=0, help="use a block-diagonal down_proj Hessian of this size (0 = full)")
+    args = ap.parse_args()
+    torch.set_grad_enabled(False)
+    os.makedirs(args.out, exist_ok=True)
+    sh = Shards(args.repo, args.rev, args.work)
+    model = StreamLlama(sh)
+    conf = model.conf
+    cfg = RECIPES[args.recipe]
+    abl = json.load(open(args.ablation))
+    src_n = len(abl["local"])
+    lw0 = layer_weights(abl, src_n)
+    lw = np.interp(np.linspace(0, src_n - 1, conf.nl), np.arange(src_n), lw0)
+    plan = plan_for(cfg, conf, args.target_bpw, lw)
+    nc = 8 * args.cpb
+    from transformers import AutoTokenizer
+    tok = AutoTokenizer.from_pretrained(args.work)
+    state_p = os.path.join(args.out, "state.pt")
+    if os.path.exists(state_p):
+        st = torch.load(state_p, weights_only=False)
+        start, h, ro, layout = st["next"], st["h"], st["ro"], st["layout"]
+        stats = st["stats"]
+    else:
+        cw = 256
+        ids = tok(open(args.calib_text).read()[: args.calib_windows * cw * 8], add_special_tokens=False)["input_ids"]
+        cb = torch.tensor([[tok.bos_token_id] + ids[i * cw:(i + 1) * cw] for i in range(args.calib_windows)])
+        emb = bfp8_table(sh.get("model.embed_tokens.weight"), "rows")
+        h = emb[cb].clone()
+        sh.need(layer_names(0))
+        ro = first_order(model, h[:4], model.rope(h.shape[1]))
+        torch.save(emb[:, ro].contiguous(), os.path.join(args.out, "emb.pt"))
+        del emb
+        start, layout, stats = 0, {"residual_order": ro.numpy().astype(np.int32)}, []
+    cs = model.rope(h.shape[1])
+    stop = min(conf.nl, args.layers) if args.layers else conf.nl
+    for li in range(start, stop):
+        t0 = time.time()
+        sh.need(layer_names(li))
+        L0 = model.layer(li)
+        H, X = collect_lean(model, h, L0, cs, args.down_block)
+        L, lay = quantize_layer(L0, H, X, ro, li, cfg, plan, args.awq_cols, args.down_block)
+        del H, X
+        ref = advance(model, h[:2], L0, cs)
+        new = advance(model, h[:2], L, cs)
+        d0, d1 = ref.float() - h[:2].float(), new.float() - h[:2].float()
+        rel = float(((d1 - d0) ** 2).sum() / (d0 ** 2).sum())
+        del L0, ref, new, d0, d1
+        h = advance(model, h, L, cs)
+        packed = pack_layer(L, lay, li, nc)
+        packed["in_norm"] = L["in_norm"][ro].contiguous()
+        packed["post_norm"] = L["post_norm"][ro].contiguous()
+        torch.save(packed, os.path.join(args.out, f"{li}.pt"))
+        if args.save_ref or li < args.keep_ref:
+            os.makedirs(os.path.join(args.out, "ref"), exist_ok=True)
+            torch.save(L, os.path.join(args.out, "ref", f"{li}.pt"))
+        nbytes = sum(b.numel() for g in GROUPS for b in packed[g])
+        elems = sum(k * n for k, n in conf.dims.values())
+        stats.append({"layer": li, "bpw": nbytes * 8 / elems, "bytes": nbytes, "rel_err": rel, "seconds": time.time() - t0})
+        layout.update(lay)
+        del L, packed
+        gc.collect()
+        sh.release([n for j in range(li + 1, stop) for n in layer_names(j)] + (["model.norm.weight", "lm_head.weight"] if stop == conf.nl else []))
+        np.savez_compressed(os.path.join(args.out, "layout.npz"), **layout)
+        torch.save({"next": li + 1, "h": h, "ro": ro, "layout": layout, "stats": stats}, state_p)
+        rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20
+        print(json.dumps(stats[-1]), f"peak_rss={rss:.1f}GiB", flush=True)
+        if rss > 22:
+            raise SystemExit("host RAM above 22 GiB; stopping")
+    if stop == conf.nl:
+        nw = sh.get("model.norm.weight")
+        hw = head_table(sh.get("lm_head.weight"), args.head_fmt)
+        emb = torch.load(os.path.join(args.out, "emb.pt"))
+        torch.save({"emb": emb, "norm": nw[ro].contiguous(), "head": hw[:, ro].contiguous()}, os.path.join(args.out, "tables.pt"))
+        sh.release([])
+    meta = {"repo": args.repo, "rev": args.rev, "recipe": args.recipe, "cores": nc, "layers": stop, "total_layers": conf.nl,
+            "target_bpw": args.target_bpw, "calib_windows": args.calib_windows, "head_fmt": args.head_fmt,
+            "awq_cols": args.awq_cols, "down_block": args.down_block,
+            "downloaded_bytes": sh.downloaded, "peak_shard_bytes": sh.peak, "stats": stats}
+    json.dump(meta, open(os.path.join(args.out, "packed.json"), "w"), indent=1)
+    shutil.copy(os.path.join(args.work, "config.json"), os.path.join(args.out, "config.json"))
+
+
+if __name__ == "__main__":
+    main()
