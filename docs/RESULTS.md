@@ -4,14 +4,14 @@ Measured December 28–29, 2026 on a Blackhole P150a (firmware 19.15.0, tt-kmd 2
 
 ## Summary
 
-- **Best ~3 bpw recipe: `r4_down`.** It uses 3.30 bits per weight on a Llama-3.3-70B body, or 30.47 GB with BFP8 embeddings and lm_head. WikiText perplexity fell from 23.84 (`r3_fold`) to **18.14**, KL against BF16 fell from 0.944 to **0.656**, and top-1 agreement rose from 65.0% to **68.3%**.
-- **Quality is still short of the target.** The goal for this round was perplexity below 15. BFP4 is at 10.28 with 87.6% agreement. `r4_down` now writes a working iterative Fibonacci loop, but it never names Canberra in the factual sample.
+- **Best ~3 bpw recipe: `r5_cal`.** It uses 3.30 bits per weight on a Llama-3.3-70B body, or 30.47 GB with BFP8 embeddings and lm_head. Compared with `r4_down`, WikiText perplexity fell from 18.14 to **17.53**, KL against BF16 from 0.656 to **0.626**, and top-1 agreement rose from 68.3% to **70.9%**. On 2,048 held-out tokens, perplexity fell from 41.05 to **38.00** and KL from 0.704 to **0.613**.
+- **Quality is still short of the target.** The goal is perplexity below 15. BFP4 is at 10.28 with 87.6% agreement. `r5_cal` now names Canberra in the factual sample, but its explanation is inaccurate and its code and JSON samples are weaker than `r4_down`'s.
 - **BFP8 embeddings and lm_head are effectively free.** Switching them from BF16 to BFP8 changed perplexity by at most 0.015 on every model tested.
 - **FP32 accumulation fixes the `down_proj` error.** Relative error on the K = 14,336 `down_proj` dropped from 10.1% to 0.57% with no measurable latency cost.
 - **32-layer 8B stack on card 0:** `r4_down` runs all 224 linear matmuls in **6.99 ms**, a projected **143 tok/s** and 3.88× faster than default `ttnn.matmul` BFP8.
 - **80-layer 70B layout on one P150a:** the full layout, BFP8 head and embeddings, and a 4k BFP8 KV cache occupy **29.31 GiB** of 31.58 GiB usable DRAM with no OOM. One pass over the 80-layer weight stack takes **66.1 ms**, a projected **15.1 tok/s**.
 
-- **End-to-end 8B decode on card 0:** the fused decoder generates real text at **86.9 tok/s** (11.51 ms/token) with `r4_down`, up from 70.2 tok/s, and 77.0 tok/s with `bfp4`. It matches the CPU reference on 509 of 512 next-token choices.
+- **End-to-end 8B decode on card 0:** the fused decoder generates real text at **86.9 tok/s** (11.51 ms/token) with `r4_down`, up from 70.2 tok/s, and 77.0 tok/s with `bfp4`. It matches the CPU reference on 509 of 512 next-token choices. `r5_cal` runs at 87.9 tok/s and matches 252 of 256.
 - **End-to-end 70B decode on card 0:** the fused 80-layer Llama-3.3-70B decoder runs at **12.7 tok/s** (78.9 ms/token) in **27.72 GiB** with synthetic weights.
 - **Real 70B streaming pack:** the first 2 layers of `unsloth/Llama-3.3-70B-Instruct` were downloaded, packed and run on card 1 with PCC of at least 0.99999 against the CPU reference.
 
@@ -28,7 +28,7 @@ The projected tok/s figures for the 8B and 70B stacks time only the linear weigh
 - Model: Llama-3.1-8B-Instruct, all 32 decoder layers.
 - Every recipe uses the same evaluation: two 256-token WikiText windows (512 scored tokens) and six short chat prompts (factual, math, code, json, reasoning, science) scored against reference answers.
 - Quantized recipes in rounds 2 and 3 calibrate on the same eight 256-token WikiText training windows, separate from the evaluation text.
-- Quality runs stream one layer at a time and compute in BF16 on CPU with reconstructed BFP weights. In rounds 1–3, embeddings, norms and lm_head stayed BF16. Round 4 recipes were scored with real BFP8 embeddings and lm_head.
+- Quality runs stream one layer at a time and compute in BF16 on CPU with reconstructed BFP weights. In rounds 1–3, embeddings, norms and lm_head stayed BF16. Round 4 and Round 5 recipes were scored with real BFP8 embeddings and lm_head. Round 5 calibrates on 64 windows spread across WikiText-2 train and adds a 2,048-token held-out score.
 - 70B bpw applies each projection type's measured bits per weight to Llama-3.3-70B geometry (68.45B body parameters). GB totals add the 2.10B embedding and lm_head parameters.
 - The evaluation is small. Treat differences of a few hundredths in suite NLL as noise; BFP4 and several compressed recipes even score below BF16 there.
 
@@ -54,7 +54,10 @@ The projected tok/s figures for the 8B and 70B stacks time only the linear weigh
 | 4 | r4_mix | 3.323 | 3.300 | 32.44 | 30.47 | 19.24 | 1.478 | 0.688 | 68.0% |
 | 4 | r4_gate | 3.323 | 3.300 | 32.44 | 30.47 | 19.76 | 1.460 | 0.711 | 66.4% |
 | 4 | r4_q | 3.323 | 3.300 | 32.44 | 30.47 | 19.27 | 1.423 | 0.653 | 68.8% |
-| 4 | **r4_down** | 3.323 | 3.300 | 32.44 | 30.47 | 18.14 | 1.498 | 0.656 | 68.3% |
+| 4 | r4_down | 3.323 | 3.300 | 32.44 | 30.47 | 18.14 | 1.498 | 0.656 | 68.3% |
+| 5 | **r5_cal** | 3.323 | 3.300 | 32.44 | 30.47 | 17.53 | 1.172 | 0.626 | 70.9% |
+| 5 | r5_obs | 3.323 | 3.300 | 32.44 | 30.47 | 17.31 | 1.340 | 0.652 | 71.5% |
+| 5 | r5_seq | 3.323 | 3.300 | 32.44 | 30.47 | 17.67 | 1.297 | 0.631 | 73.2% |
 
 ### Recipe notes
 
@@ -74,6 +77,9 @@ The projected tok/s figures for the 8B and 70B stacks time only the linear weigh
 - `r4_gate`: `r4_mix` with more budget on `gate_proj`.
 - `r4_down`: `r4_mix` with more budget on `down_proj`.
 - `r4_q`: `r4_mix` that moves half of `q_proj`'s BFP4 tiles into the MLP.
+- `r5_cal`: `r4_down` calibrated on 64 spread-out windows with per-projection GPTQ damping.
+- `r5_obs`: `r5_cal` with OBS tile scoring, GPTQ-rounded attention, no gate gain and a KL-weighted layer budget.
+- `r5_seq`: `r5_obs` with sequential calibration through the compressed prefix.
 
 ### Per-prompt suite NLL
 
@@ -92,8 +98,99 @@ The projected tok/s figures for the 8B and 70B stacks time only the linear weigh
 | r4_gate | 1.191 | 2.149 | 0.601 | 0.674 | 1.031 | 3.111 |
 | r4_q | 0.948 | 2.512 | 0.425 | 0.461 | 1.130 | 3.062 |
 | r4_down | 1.083 | 2.300 | 0.651 | 0.644 | 1.187 | 3.120 |
+| r5_cal | 0.853 | 2.126 | 0.593 | 0.432 | 0.896 | 2.133 |
+| r5_obs | 1.247 | 1.857 | 0.661 | 0.565 | 1.083 | 2.628 |
+| r5_seq | 1.527 | 1.535 | 0.550 | 0.610 | 1.118 | 2.446 |
 
 Compared with BFP4, `prot12` loses most on factual recall, math and reasoning. `prot36_down` does better on factual recall and math but worse on perplexity and JSON. The generations show the failure modes: an invented explanation for Canberra, repeated phrases, a looping code block and slightly malformed JSON. The remaining unprotected MLP channels are still ternary BFP2, which limits how much reallocating the same budget can recover.
+
+## Round 5 winner: `r5_cal`
+
+`r4_down` was calibrated on eight adjacent WikiText windows. On those windows its KL against BF16 was 0.188, but it rose to 0.315 on unused windows from the same file and 0.742 on the test file, so the small calibration set was overfitting. Round 5 (`probes/round5_8b.py`) keeps the same folded layout and 3.30 bpw 70B budget and changes how the weights are chosen.
+
+- Calibration: 64 windows of 256 tokens spread across the WikiText-2 training split.
+- GPTQ damping: 0.3 for `gate_proj`, `up_proj` and attention, and 1.0 for `down_proj`.
+- `r5_cal`: `r4_down` with the broader calibration and per-projection damping.
+- `r5_obs`: `r5_cal` plus OBS tile scoring (1 / diag(H⁻¹)), GPTQ-rounded attention, no gate gain correction and a per-layer budget weighted by each layer's measured KL damage.
+- `r5_seq`: `r5_obs` with sequential calibration, where each layer's Hessian comes from the already-compressed prefix.
+
+The held-out columns use eight 256-token windows (2,048 scored tokens) from the end of the WikiText-2 validation split. All compressed models in those columns use BFP8 embeddings and lm_head. The bfp4 row's WikiText PPL, suite NLL, KL and top-1 columns are the earlier BF16-head scores.
+
+| Recipe | 70B bpw | WikiText PPL | Suite NLL | KL vs BF16 | Top-1 match | Held-out PPL | Held-out KL | Held-out top-1 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| bf16 | 16.000 | 9.37 | 1.324 | 0.000 | 100.0% | 21.68 | 0.000 | 100.0% |
+| bfp4 | 4.500 | 10.28 | 1.246 | 0.091 | 87.6% | 23.08 | 0.098 | 84.2% |
+| r4_down | 3.300 | 18.14 | 1.498 | 0.656 | 68.3% | 41.05 | 0.704 | 60.5% |
+| **r5_cal** | 3.300 | 17.53 | 1.172 | 0.626 | 70.9% | 38.00 | 0.613 | 62.2% |
+| r5_obs | 3.300 | 17.31 | 1.340 | 0.652 | 71.5% | 39.16 | 0.659 | 62.8% |
+| r5_seq | 3.300 | 17.67 | 1.297 | 0.631 | 73.2% | 39.58 | 0.649 | 63.0% |
+
+`r5_cal` was chosen. It has the lowest KL, the lowest suite NLL and the lowest held-out perplexity and KL of the three. `r5_obs` is 0.22 lower on the 512-token WikiText score, and `r5_seq` has the highest top-1 agreement, but both are worse on the larger held-out set.
+
+- Against `r4_down`, held-out perplexity fell from 41.05 to 38.00 and held-out KL fell 13%, from 0.704 to 0.613.
+- The per-projection budget is the same as `r4_down`: `gate_proj` 2.96 bpw, `up_proj` 3.01 bpw, `down_proj` 3.16 bpw. 41.2% of tiles are BFP4.
+- The layer ablation (`probes/ablate_r5.py`) found layer 31 the most damaging layer of `r4_down`, followed by layers 1 and 0. The MLP accounts for most of the damage: with attention restored to BF16 the KL was 0.159, and with the MLP restored it was 0.035.
+- OBS scoring lowered single-projection error slightly in screening, but combined with the other `r5_obs` changes it did not improve the full model. Sequential calibration did not help either.
+- All three recipes were built in one 60-minute pass with 10.0 GiB peak host memory.
+
+### `r5_cal` on card 0
+
+The fused decoder (`--mode fast`) generated 64 tokens for each of the four prompts at **87.9 tok/s** (11.37 ms/token, median 11.36 ms) in 3.29 GiB of DRAM. The whole token trace took 11.15 ms. The layout is the same size as `r4_down`, so the small gain over 86.9 tok/s is run-to-run variation.
+
+| Prompt | Next-token agreement | Mean logit PCC | Mean KL |
+|---|---:|---:|---:|
+| factual | 64/64 | 0.99935 | 0.0024 |
+| math | 62/64 | 0.99925 | 0.0020 |
+| code | 64/64 | 0.99740 | 0.0024 |
+| json | 62/64 | 0.99857 | 0.0013 |
+
+252 of 256 next-token choices match the CPU reference, and the individual matmuls match with PCC 0.99999. `tt_therm_trip_count` stayed at 0 on both cards.
+
+The factual sample now names Canberra, which `r4_down` did not. The explanation after that is still wrong: it gives 1913 and places Canberra at the center of Australia. The math sample computes the $21 cost correctly. The code sample loops instead of writing the Fibonacci function, and the JSON prompt returns a bulleted list. Those two samples are worse than `r4_down`'s, so the lower perplexity has not yet turned into consistently better generations.
+
+#### r5_cal factual
+
+````text
+The capital of Australia is Canberra. It was chosen as the capital in 1913, and the main reason for its selection was a combination of factors.
+
+Canberra was chosen as the capital of Australia for several reasons:
+
+1. **Geographic location**: Canberra is located at the center of Australia, making it a relatively
+````
+
+#### r5_cal math
+
+````text
+To find out how much change Maya gets, we need to calculate how much she paid and subtract that from the bill.
+
+Step 1: Calculate how much Maya paid.
+Maya buys 7 pens for $3 each. So, she paid 7 * $3 = $21.
+
+Step 2: Calculate how
+````
+
+#### r5_cal code
+
+````text
+Here is a Python function that returns the n-th Fibonacci number iteratively:
+
+```python
+class Solution:
+    def fib(self, n: int) -> int:
+        def fib(n: int) -> int:
+            """@func fib(n: int) -> int"""
+            """@func fib(n: int)
+````
+
+#### r5_cal json
+
+````text
+Here are the extracted information as JSON:
+
+* Name: Alice
+* Age: 34
+* City: Lisbon
+````
 
 ## Round 4 winner: `r4_down`
 
@@ -533,9 +630,9 @@ This run used the geometry from `unsloth/Llama-3.3-70B-Instruct` (80 layers, hid
 
 ## Real Llama-3.3-70B streaming pack
 
-`probes/pack_70b_stream.py` downloads a Hugging Face checkpoint one safetensors shard at a time, quantizes and packs each layer, and deletes every shard that no remaining layer needs. Calibration activations are carried through the already-compressed layers.
+`probes/pack_70b_stream.py` downloads a Hugging Face checkpoint one safetensors shard at a time, quantizes and packs each layer, and deletes every shard that no remaining layer needs. Calibration activations are carried through the original BF16 layers, or through the already-compressed layers for `r5_seq`. The next shard downloads while the current layer is packed, and an interrupted run resumes from the last finished layer.
 
-The test packed the first 2 layers of `unsloth/Llama-3.3-70B-Instruct` with the `r5_obs` recipe at a 3.30 bpw whole-model target. To keep the test short and within host memory, it used 8 calibration windows, searched AWQ scales on 1,024 output columns and used a 4,096-wide block-diagonal Hessian for `down_proj`.
+The test packed the first 2 layers of `unsloth/Llama-3.3-70B-Instruct` with the `r5_obs` recipe at a 3.30 bpw whole-model target. That test predated the change above and carried calibration through the compressed layers. To keep the test short and within host memory, it used 8 calibration windows, searched AWQ scales on 1,024 output columns and used a 4,096-wide block-diagonal Hessian for `down_proj`.
 
 | Layer | Packed bytes | bpw | Layer output error (relative MSE) |
 |---:|---:|---:|---:|
@@ -992,6 +1089,12 @@ python probes/round4_8b.py --eval-text wiki_test.txt --calib-text wiki_train.txt
   --recipes r4_gate,r4_down,r4_q --target-bpw 3.30 --bfp8-head \
   --out bake4b.json --layout-dir weights/layout --save-dir weights --save r4_down
 
+# Round 5 quality and held-out comparison
+python probes/ablate_r5.py --out out/abl5.json
+python probes/round5_8b.py --eval-text wiki_test.txt --calib-text calib5.txt --held-text held5.txt \
+  --recipes r5_cal,r5_obs,r5_seq --save r5_cal --out bake5.json
+python probes/eval_saved_8b.py --held-text held5.txt --models r4_down=weights/r4_down,bfp4=weights/bfp4 --out held5.json
+
 # BFP8 head check and 64-token generations
 python probes/eval_saved_8b.py --eval-text wiki_test.txt \
   --models bf16=,bfp4=weights/bfp4,r3_fold=weights/r3_fold,r4_down=weights/r4_down --out eval4.json
@@ -1013,6 +1116,8 @@ TT_VISIBLE_DEVICES=0 python probes/decode_8b_card.py --recipe bfp4 --weights wei
 TT_VISIBLE_DEVICES=0 python probes/decode_8b_card.py --mode fast --recipe r4_down --layout weights/layout/r4_down.npz \
   --weights weights/r4_down --tokens 64 --out fast_r4_down.json
 TT_VISIBLE_DEVICES=0 python probes/decode_8b_card.py --mode fast --recipe bfp4 --weights weights/bfp4 --tokens 64 --out fast_bfp4.json
+TT_VISIBLE_DEVICES=0 python probes/decode_8b_card.py --mode fast --recipe r5_cal --layout weights/layout/r5_cal.npz \
+  --weights weights/r5_cal --tokens 64 --out fast_r5_cal.json
 
 # Config-driven 70B decode and streaming pack
 TT_VISIBLE_DEVICES=0 python probes/decode_llama_card.py --synthetic --config llama70b/config.json --recipe r4_down \
@@ -1020,6 +1125,8 @@ TT_VISIBLE_DEVICES=0 python probes/decode_llama_card.py --synthetic --config lla
 python probes/pack_70b_stream.py --work shards70 --out weights/p70 --calib-text calib5.txt --calib-windows 8 \
   --layers 2 --save-ref --awq-cols 1024 --down-block 4096
 TT_VISIBLE_DEVICES=1 python probes/check_packed.py --packed weights/p70 --out c70.json
+python probes/pack_70b_stream.py --recipe r5_cal --work shards70_real --out weights/llama70b_real \
+  --calib-text calib5.txt --calib-windows 64 --awq-cols 1024 --down-block 4096
 
 # Dashboard charts
 python probes/plot_charts.py
