@@ -1,6 +1,6 @@
 {
-  "peak_process_tree_rss_mib": 3133.9,
-  "min_available_ram_mib": 16479,
+  "peak_process_tree_rss_mib": 3185.4,
+  "min_available_ram_mib": 12532,
   "max_compiler_processes": 0,
   "observed_devices": [
     "/dev/tenstorrent/1"

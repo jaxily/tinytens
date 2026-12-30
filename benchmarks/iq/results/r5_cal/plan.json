@@ -615,7 +615,15 @@
       "gsm8k/test/517",
       "gsm8k/test/672",
       "gsm8k/test/835",
-      "gsm8k/test/56"
+      "gsm8k/test/56",
+      "gsm8k/test/46",
+      "gsm8k/test/1168",
+      "gsm8k/test/47",
+      "gsm8k/test/799",
+      "gsm8k/test/951",
+      "gsm8k/test/293",
+      "gsm8k/test/129",
+      "gsm8k/test/954"
     ],
     "mmlu_pro": [
       "8254",
@@ -855,7 +863,22 @@
       "7484",
       "4756",
       "521",
-      "11057"
+      "11057",
+      "8196",
+      "9155",
+      "11562",
+      "10606",
+      "1096",
+      "2814",
+      "2546",
+      "4227",
+      "6584",
+      "5712",
+      "7082",
+      "4965",
+      "735",
+      "11094",
+      "8416"
     ],
     "math": [
       "test/algebra/2080.json",
@@ -1019,7 +1042,20 @@
       "test/prealgebra/1558.json",
       "test/prealgebra/1297.json",
       "test/algebra/170.json",
-      "test/prealgebra/1908.json"
+      "test/prealgebra/1908.json",
+      "test/number_theory/255.json",
+      "test/number_theory/533.json",
+      "test/geometry/1140.json",
+      "test/algebra/2517.json",
+      "test/number_theory/427.json",
+      "test/intermediate_algebra/1898.json",
+      "test/number_theory/357.json",
+      "test/precalculus/1199.json",
+      "test/precalculus/1146.json",
+      "test/algebra/1553.json",
+      "test/prealgebra/1686.json",
+      "test/intermediate_algebra/860.json",
+      "test/prealgebra/1730.json"
     ]
   },
   "changes": [
@@ -1255,6 +1291,54 @@
         "math": [
           160,
           162
+        ]
+      }
+    },
+    {
+      "at": "2026-12-29T23:33:16-08:00",
+      "current": "gsm8k",
+      "projected_seconds": 24857,
+      "available_seconds": 26324,
+      "counts": {
+        "gsm8k": [
+          240,
+          245
+        ],
+        "mmlu_pro": [
+          238,
+          243
+        ],
+        "math": [
+          162,
+          166
+        ]
+      }
+    },
+    {
+      "at": "2026-12-30T00:06:55-08:00",
+      "current": "gsm8k",
+      "projected_seconds": 23335,
+      "available_seconds": 24304,
+      "counts": {
+        "gsm8k": [
+          245,
+          248
+        ]
+      }
+    },
+    {
+      "at": "2026-12-30T01:05:29-08:00",
+      "current": "mmlu_pro",
+      "projected_seconds": 18969,
+      "available_seconds": 20790,
+      "counts": {
+        "mmlu_pro": [
+          243,
+          253
+        ],
+        "math": [
+          166,
+          175
         ]
       }
     }
