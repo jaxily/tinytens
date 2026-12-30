@@ -98,11 +98,60 @@
       ],
       "open_devices": [
         "/dev/tenstorrent/1"
+      ],
+      "ended_at": "2026-12-29T22:14:16-08:00",
+      "thermal_after": {
+        "tenstorrent!1": 0
+      }
+    },
+    {
+      "started_at": "2026-12-29T22:15:09-08:00",
+      "device": "1",
+      "thermal_before": {
+        "tenstorrent!1": 0
+      },
+      "available_ram_before_kib": 21235176,
+      "nice": 19,
+      "omp_num_threads": "2",
+      "runner_sha256": "c373638404f01f13ce70960c0acb2392993b6be38e6f15ca00b3d0be5305188e",
+      "peak_host_rss_bytes": 3671400448,
+      "load_and_warmup_seconds": 83.46426820999477,
+      "dram_bytes": 30345939456,
+      "kv_bytes": 692191232,
+      "checks": [
+        {
+          "group": "qkv",
+          "layer": 0,
+          "pcc": 0.9999948917286223,
+          "rel_err": 0.0055937268771231174
+        },
+        {
+          "group": "o",
+          "layer": 0,
+          "pcc": 0.9999921694040459,
+          "rel_err": 0.005833550821989775
+        },
+        {
+          "group": "gu",
+          "layer": 0,
+          "pcc": 0.9999925818156341,
+          "rel_err": 0.00568067841231823
+        },
+        {
+          "group": "down",
+          "layer": 0,
+          "pcc": 0.9999952532797489,
+          "rel_err": 0.005587958265095949
+        }
+      ],
+      "open_devices": [
+        "/dev/tenstorrent/1"
       ]
     }
   ],
-  "deepseek_notified": false,
+  "deepseek_notified": true,
   "status": "running",
-  "updated_at": "2026-12-29T22:08:21-08:00",
-  "current_benchmark": "ifeval"
+  "updated_at": "2026-12-29T23:29:47-08:00",
+  "current_benchmark": "gsm8k",
+  "deepseek_detected_at": "2026-12-29T22:14:16-08:00"
 }

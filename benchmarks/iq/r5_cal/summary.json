@@ -16,50 +16,50 @@
     "decode_tokens_per_second": 14.482025673626367
   },
   "ifeval": {
-    "n": 36,
-    "correct": 28,
-    "accuracy": 0.7777777777777778,
+    "n": 205,
+    "correct": 173,
+    "accuracy": 0.8439024390243902,
     "wilson95": [
-      0.6191529705388181,
-      0.8828366802420353
+      0.7879470617985901,
+      0.8872062377244655
     ],
-    "planned": 196,
+    "planned": 205,
     "initial": 250,
-    "complete": false,
-    "truncated": 4,
-    "seconds": 1222.0149947010068,
-    "output_tokens": 14126,
-    "decode_tokens_per_second": 14.189229822102451,
+    "complete": true,
+    "truncated": 10,
+    "seconds": 5565.023411856004,
+    "output_tokens": 65771,
+    "decode_tokens_per_second": 14.79962850573713,
     "ifeval": {
       "strict_instruction": [
-        47,
-        55
+        274,
+        307
       ],
       "loose_prompt": [
-        31,
-        36
+        178,
+        205
       ],
       "loose_instruction": [
-        50,
-        55
+        280,
+        307
       ]
     }
   },
   "gsm8k": {
-    "n": 0,
-    "correct": 0,
-    "accuracy": null,
+    "n": 12,
+    "correct": 12,
+    "accuracy": 1.0,
     "wilson95": [
-      null,
-      null
+      0.7575059933447592,
+      1
     ],
-    "planned": 232,
+    "planned": 240,
     "initial": 300,
     "complete": false,
     "truncated": 0,
-    "seconds": 0,
-    "output_tokens": 0,
-    "decode_tokens_per_second": null
+    "seconds": 277.4761328959721,
+    "output_tokens": 2707,
+    "decode_tokens_per_second": 15.198502371926642
   },
   "mmlu_pro": {
     "n": 0,
@@ -69,7 +69,7 @@
       null,
       null
     ],
-    "planned": 232,
+    "planned": 238,
     "initial": 300,
     "complete": false,
     "truncated": 0,
@@ -85,7 +85,7 @@
       null,
       null
     ],
-    "planned": 156,
+    "planned": 162,
     "initial": 200,
     "complete": false,
     "truncated": 0,
