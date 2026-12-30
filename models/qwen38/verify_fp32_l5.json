@@ -1,0 +1,71 @@
+{
+ "prompt": "The capital of France is Paris, and the capital of Germany is",
+ "tokens": [
+  760,
+  6511,
+  314,
+  9338,
+  369,
+  11751,
+  11,
+  321,
+  279,
+  6511,
+  314,
+  9564,
+  369
+ ],
+ "dtype": "float32",
+ "layers": [
+  {
+   "layer": 0,
+   "type": "linear_attention",
+   "max_abs": 1.9073486328125e-06,
+   "max_rel": 9.514339893712531e-08,
+   "mean_abs": 7.607988017355183e-09,
+   "cos": 1.000013828277588,
+   "hf_absmax": 20.047094345092773
+  },
+  {
+   "layer": 1,
+   "type": "linear_attention",
+   "max_abs": 1.9073486328125e-06,
+   "max_rel": 6.198650481792356e-08,
+   "mean_abs": 1.7679251840263532e-08,
+   "cos": 1.0000083446502686,
+   "hf_absmax": 30.770383834838867
+  },
+  {
+   "layer": 2,
+   "type": "linear_attention",
+   "max_abs": 3.814697265625e-06,
+   "max_rel": 8.532483519729794e-08,
+   "mean_abs": 2.91345827463374e-08,
+   "cos": 1.0000089406967163,
+   "hf_absmax": 44.70793533325195
+  },
+  {
+   "layer": 3,
+   "type": "full_attention",
+   "max_abs": 3.814697265625e-06,
+   "max_rel": 7.388680245412615e-08,
+   "mean_abs": 3.928354530557954e-08,
+   "cos": 1.0000101327896118,
+   "hf_absmax": 51.62894058227539
+  },
+  {
+   "layer": 4,
+   "type": "linear_attention",
+   "max_abs": 3.814697265625e-06,
+   "max_rel": 6.943928809732824e-08,
+   "mean_abs": 4.952054410978235e-08,
+   "cos": 1.000011682510376,
+   "hf_absmax": 54.93571853637695
+  }
+ ],
+ "worst_max_rel": 9.514339893712531e-08,
+ "t_hf_s": 7.968233585357666,
+ "t_ref_s": 3.35813570022583,
+ "peak_rss_gib": 2.3099441528320312,
+ "transformers": "5.16.1"
+}
