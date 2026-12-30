@@ -37,27 +37,32 @@ void kernel_main() {
     const uint32_t row = get_common_arg_val<uint32_t>(5);
     const uint32_t do_bcast = get_common_arg_val<uint32_t>(6);
     constexpr uint32_t NH = NT * 64;  // H / 16 half-tiles of 32 bytes (8 uint32 words)
-    const volatile tt_l1_ptr uint32_t* src = reinterpret_cast<const volatile tt_l1_ptr uint32_t*>(tmp);
-    volatile tt_l1_ptr uint32_t* dst = reinterpret_cast<volatile tt_l1_ptr uint32_t*>(out);
+    // Use hardware NOC one-packet-with-state self-DMA (bypasses BRISC cache & scalar stalls)
+    const uint64_t self_xy = get_noc_addr(my_x[0], my_y[0], 0);
+    noc_async_write_one_packet_set_state(self_xy, 32);
+    const uint32_t stride = M * 32;
+    uint32_t s_addr = tmp;
+    uint32_t d_addr = out + row * 32;
     for (uint32_t j = 0; j < NH; j++) {
-        const uint32_t d = (j * M + row) * 8;
-        const uint32_t s = j * 8;
-        dst[d + 0] = src[s + 0];
-        dst[d + 1] = src[s + 1];
-        dst[d + 2] = src[s + 2];
-        dst[d + 3] = src[s + 3];
-        dst[d + 4] = src[s + 4];
-        dst[d + 5] = src[s + 5];
-        dst[d + 6] = src[s + 6];
-        dst[d + 7] = src[s + 7];
+        noc_async_write_one_packet_with_state(s_addr, d_addr);
+        s_addr += 32;
+        d_addr += stride;
     }
+    noc_async_write_barrier();
     if (do_bcast) {
         const volatile tt_l1_ptr uint32_t* peers = reinterpret_cast<const volatile tt_l1_ptr uint32_t*>(table);
         const uint32_t nbytes = M * NT * 2048;
         for (uint32_t i = 0; i < n; i++) {
-            noc_async_write(out, get_noc_addr(peers[i] & 0xFF, peers[i] >> 8, out), nbytes);
+            const uint32_t px = peers[i] & 0xFF;
+            const uint32_t py = peers[i] >> 8;
+            if (i & 1) {
+                noc_async_write(out, get_noc_addr(px, py, out, 1), nbytes, 1);
+            } else {
+                noc_async_write(out, get_noc_addr(px, py, out, 0), nbytes, 0);
+            }
         }
-        noc_async_write_barrier();
+        noc_async_write_barrier(0);
+        noc_async_write_barrier(1);
     }
 #else
     const volatile tt_l1_ptr uint32_t* peers = reinterpret_cast<const volatile tt_l1_ptr uint32_t*>(table);

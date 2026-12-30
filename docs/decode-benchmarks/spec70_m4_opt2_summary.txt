@@ -1,0 +1,17 @@
+[M=4] qkv loaded 10.4s dram=3802087424
+[M=4] o loaded 10.2s dram=6843793408
+[M=4] gu loaded 35.1s dram=21010747392
+[M=4] down loaded 20.7s dram=28512724992
+70B loaded: dram=27.72 GiB, total_used=27.72 GiB
+[M=1] qkv loaded 9.3s dram=456343552
+[M=1] o loaded 5.8s dram=760578048
+[M=1] gu loaded 51.2s dram=2177370112
+[M=1] down loaded 28.4s dram=2927685632
+8B loaded: total_dram=31.02 / 31.71 GiB
+Trace times: 70B M=4 = 87.26 ms, 8B M=1 = 9.14 ms
+[factual] 22.86 tok/s (64 tok in 2.80s), acc=61.2% (41/67), tok/step=2.78, match_m1=True
+[math] 26.86 tok/s (64 tok in 2.38s), acc=78.9% (45/57), tok/step=3.37, match_m1=True
+[code] 21.87 tok/s (64 tok in 2.93s), acc=57.1% (40/70), tok/step=2.67, match_m1=True
+[json] 29.90 tok/s (64 tok in 2.14s), acc=94.0% (47/50), tok/step=3.76, match_m1=True
+[wikitext] 22.51 tok/s, acc=59.4% (41/69), tok/step=2.78
+=== SUITE SUMMARY: 24.97 tok/s, acc=70.9%, tok/step=3.08 ===
