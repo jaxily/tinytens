@@ -1,35 +1,49 @@
 {
   "humaneval": {
-    "n": 2,
-    "correct": 2,
-    "accuracy": 1.0,
+    "n": 164,
+    "correct": 127,
+    "accuracy": 0.774390243902439,
     "wilson95": [
-      0.34238022750665303,
-      1
+      0.7045641005181478,
+      0.8316562149650932
     ],
     "planned": 164,
     "initial": 164,
-    "complete": false,
+    "complete": true,
     "truncated": 0,
-    "seconds": 65.83594398699643,
-    "output_tokens": 583,
-    "decode_tokens_per_second": 14.142211050956428
+    "seconds": 5203.2458312120725,
+    "output_tokens": 42690,
+    "decode_tokens_per_second": 14.482025673626367
   },
   "ifeval": {
-    "n": 0,
-    "correct": 0,
-    "accuracy": null,
+    "n": 36,
+    "correct": 28,
+    "accuracy": 0.7777777777777778,
     "wilson95": [
-      null,
-      null
+      0.6191529705388181,
+      0.8828366802420353
     ],
-    "planned": 250,
+    "planned": 196,
     "initial": 250,
     "complete": false,
-    "truncated": 0,
-    "seconds": 0,
-    "output_tokens": 0,
-    "decode_tokens_per_second": null
+    "truncated": 4,
+    "seconds": 1222.0149947010068,
+    "output_tokens": 14126,
+    "decode_tokens_per_second": 14.189229822102451,
+    "ifeval": {
+      "strict_instruction": [
+        47,
+        55
+      ],
+      "loose_prompt": [
+        31,
+        36
+      ],
+      "loose_instruction": [
+        50,
+        55
+      ]
+    }
   },
   "gsm8k": {
     "n": 0,
@@ -39,7 +53,7 @@
       null,
       null
     ],
-    "planned": 300,
+    "planned": 232,
     "initial": 300,
     "complete": false,
     "truncated": 0,
@@ -55,7 +69,7 @@
       null,
       null
     ],
-    "planned": 300,
+    "planned": 232,
     "initial": 300,
     "complete": false,
     "truncated": 0,
@@ -71,7 +85,7 @@
       null,
       null
     ],
-    "planned": 200,
+    "planned": 156,
     "initial": 200,
     "complete": false,
     "truncated": 0,

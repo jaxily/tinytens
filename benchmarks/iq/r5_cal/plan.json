@@ -364,61 +364,7 @@
       "3166",
       "3567",
       "3456",
-      "1686",
-      "1248",
-      "1675",
-      "3608",
-      "1139",
-      "1601",
-      "1646",
-      "2653",
-      "2304",
-      "2207",
-      "1593",
-      "1389",
-      "3710",
-      "3434",
-      "2596",
-      "3534",
-      "2216",
-      "3424",
-      "3380",
-      "3429",
-      "343",
-      "3081",
-      "2243",
-      "3755",
-      "3112",
-      "3445",
-      "1162",
-      "1393",
-      "321",
-      "2622",
-      "2482",
-      "2739",
-      "2192",
-      "3569",
-      "2849",
-      "1837",
-      "2215",
-      "2905",
-      "2929",
-      "3191",
-      "1656",
-      "295",
-      "1516",
-      "2649",
-      "3351",
-      "1251",
-      "3305",
-      "3407",
-      "2441",
-      "3198",
-      "179",
-      "2997",
-      "2751",
-      "2380",
-      "1154"
+      "1686"
     ],
     "gsm8k": [
       "gsm8k/test/771",
@@ -652,75 +598,7 @@
       "gsm8k/test/260",
       "gsm8k/test/769",
       "gsm8k/test/326",
-      "gsm8k/test/475",
-      "gsm8k/test/749",
-      "gsm8k/test/421",
-      "gsm8k/test/592",
-      "gsm8k/test/720",
-      "gsm8k/test/517",
-      "gsm8k/test/672",
-      "gsm8k/test/835",
-      "gsm8k/test/56",
-      "gsm8k/test/46",
-      "gsm8k/test/1168",
-      "gsm8k/test/47",
-      "gsm8k/test/799",
-      "gsm8k/test/951",
-      "gsm8k/test/293",
-      "gsm8k/test/129",
-      "gsm8k/test/954",
-      "gsm8k/test/50",
-      "gsm8k/test/813",
-      "gsm8k/test/957",
-      "gsm8k/test/684",
-      "gsm8k/test/228",
-      "gsm8k/test/310",
-      "gsm8k/test/985",
-      "gsm8k/test/1306",
-      "gsm8k/test/1133",
-      "gsm8k/test/86",
-      "gsm8k/test/279",
-      "gsm8k/test/1136",
-      "gsm8k/test/65",
-      "gsm8k/test/1290",
-      "gsm8k/test/1176",
-      "gsm8k/test/687",
-      "gsm8k/test/52",
-      "gsm8k/test/1079",
-      "gsm8k/test/3",
-      "gsm8k/test/188",
-      "gsm8k/test/1315",
-      "gsm8k/test/577",
-      "gsm8k/test/724",
-      "gsm8k/test/1016",
-      "gsm8k/test/1186",
-      "gsm8k/test/349",
-      "gsm8k/test/469",
-      "gsm8k/test/661",
-      "gsm8k/test/1262",
-      "gsm8k/test/370",
-      "gsm8k/test/139",
-      "gsm8k/test/718",
-      "gsm8k/test/1051",
-      "gsm8k/test/231",
-      "gsm8k/test/565",
-      "gsm8k/test/686",
-      "gsm8k/test/618",
-      "gsm8k/test/1187",
-      "gsm8k/test/518",
-      "gsm8k/test/877",
-      "gsm8k/test/196",
-      "gsm8k/test/204",
-      "gsm8k/test/346",
-      "gsm8k/test/648",
-      "gsm8k/test/42",
-      "gsm8k/test/788",
-      "gsm8k/test/854",
-      "gsm8k/test/645",
-      "gsm8k/test/374",
-      "gsm8k/test/1304",
-      "gsm8k/test/554",
-      "gsm8k/test/1088"
+      "gsm8k/test/475"
     ],
     "mmlu_pro": [
       "8254",
@@ -954,75 +832,7 @@
       "1875",
       "3096",
       "2470",
-      "3628",
-      "6108",
-      "5327",
-      "7484",
-      "4756",
-      "521",
-      "11057",
-      "8196",
-      "9155",
-      "11562",
-      "10606",
-      "1096",
-      "2814",
-      "2546",
-      "4227",
-      "6584",
-      "5712",
-      "7082",
-      "4965",
-      "735",
-      "11094",
-      "8416",
-      "10316",
-      "12064",
-      "10723",
-      "1051",
-      "3101",
-      "2385",
-      "4121",
-      "6244",
-      "5900",
-      "7634",
-      "4994",
-      "376",
-      "11225",
-      "8479",
-      "9199",
-      "11704",
-      "10659",
-      "1500",
-      "3102",
-      "2646",
-      "3846",
-      "6764",
-      "5367",
-      "6885",
-      "4907",
-      "154",
-      "10788",
-      "7919",
-      "9700",
-      "11458",
-      "10644",
-      "1288",
-      "3377",
-      "2592",
-      "3733",
-      "6035",
-      "5979",
-      "7417",
-      "4954",
-      "640",
-      "10948",
-      "8211",
-      "10335",
-      "12212",
-      "10769",
-      "1027",
-      "3440"
+      "3628"
     ],
     "math": [
       "test/algebra/2080.json",
@@ -1180,51 +990,7 @@
       "test/number_theory/234.json",
       "test/geometry/172.json",
       "test/counting_and_probability/10.json",
-      "test/precalculus/1133.json",
-      "test/intermediate_algebra/102.json",
-      "test/intermediate_algebra/515.json",
-      "test/prealgebra/1558.json",
-      "test/prealgebra/1297.json",
-      "test/algebra/170.json",
-      "test/prealgebra/1908.json",
-      "test/number_theory/255.json",
-      "test/number_theory/533.json",
-      "test/geometry/1140.json",
-      "test/algebra/2517.json",
-      "test/number_theory/427.json",
-      "test/intermediate_algebra/1898.json",
-      "test/number_theory/357.json",
-      "test/precalculus/1199.json",
-      "test/precalculus/1146.json",
-      "test/algebra/1553.json",
-      "test/prealgebra/1686.json",
-      "test/intermediate_algebra/860.json",
-      "test/prealgebra/1730.json",
-      "test/prealgebra/1924.json",
-      "test/intermediate_algebra/207.json",
-      "test/counting_and_probability/803.json",
-      "test/algebra/1934.json",
-      "test/algebra/2735.json",
-      "test/prealgebra/1747.json",
-      "test/precalculus/1202.json",
-      "test/algebra/305.json",
-      "test/number_theory/410.json",
-      "test/algebra/276.json",
-      "test/algebra/101.json",
-      "test/prealgebra/1922.json",
-      "test/number_theory/627.json",
-      "test/precalculus/881.json",
-      "test/prealgebra/1512.json",
-      "test/algebra/2592.json",
-      "test/intermediate_algebra/1279.json",
-      "test/geometry/226.json",
-      "test/algebra/1338.json",
-      "test/prealgebra/2037.json",
-      "test/intermediate_algebra/1508.json",
-      "test/precalculus/1252.json",
-      "test/algebra/634.json",
-      "test/prealgebra/1995.json",
-      "test/geometry/965.json"
+      "test/precalculus/1133.json"
     ]
   },
   "changes": [
@@ -1278,6 +1044,126 @@
         ]
       },
       "note": "Restored full subsets; revised scheduler waits for measured throughput."
+    },
+    {
+      "at": "2026-12-29T20:23:32-08:00",
+      "current": "humaneval",
+      "projected_seconds": 47564,
+      "available_seconds": 37708,
+      "counts": {
+        "ifeval": [
+          250,
+          192
+        ],
+        "gsm8k": [
+          300,
+          230
+        ],
+        "mmlu_pro": [
+          300,
+          230
+        ],
+        "math": [
+          200,
+          153
+        ]
+      }
+    },
+    {
+      "at": "2026-12-29T20:34:50-08:00",
+      "current": "humaneval",
+      "projected_seconds": 35940,
+      "available_seconds": 37029,
+      "counts": {
+        "ifeval": [
+          192,
+          193
+        ],
+        "gsm8k": [
+          230,
+          231
+        ],
+        "mmlu_pro": [
+          230,
+          231
+        ],
+        "math": [
+          153,
+          154
+        ]
+      }
+    },
+    {
+      "at": "2026-12-29T21:23:55-08:00",
+      "current": "humaneval",
+      "projected_seconds": 34225,
+      "available_seconds": 34085,
+      "counts": {
+        "ifeval": [
+          193,
+          192
+        ],
+        "gsm8k": [
+          231,
+          230
+        ],
+        "mmlu_pro": [
+          231,
+          230
+        ],
+        "math": [
+          154,
+          153
+        ]
+      }
+    },
+    {
+      "at": "2026-12-29T21:43:38-08:00",
+      "current": "humaneval",
+      "projected_seconds": 33188,
+      "available_seconds": 32901,
+      "counts": {
+        "ifeval": [
+          192,
+          190
+        ],
+        "gsm8k": [
+          230,
+          227
+        ],
+        "mmlu_pro": [
+          230,
+          227
+        ],
+        "math": [
+          153,
+          151
+        ]
+      }
+    },
+    {
+      "at": "2026-12-29T21:59:58-08:00",
+      "current": "ifeval",
+      "projected_seconds": 30179,
+      "available_seconds": 31922,
+      "counts": {
+        "ifeval": [
+          190,
+          196
+        ],
+        "gsm8k": [
+          227,
+          232
+        ],
+        "mmlu_pro": [
+          227,
+          232
+        ],
+        "math": [
+          151,
+          156
+        ]
+      }
     }
   ]
 }

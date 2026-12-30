@@ -1,2 +1,200 @@
 {"benchmark": "humaneval", "id": "HumanEval/0", "correct": true, "error": null}
 {"benchmark": "humaneval", "id": "HumanEval/1", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/2", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/3", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/4", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/5", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/6", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/7", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/8", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/9", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/10", "correct": false, "error": "AssertionError"}
+{"benchmark": "humaneval", "id": "HumanEval/11", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/12", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/13", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/14", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/15", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/16", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/17", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/18", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/19", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/20", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/21", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/22", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/23", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/24", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/25", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/26", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/27", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/28", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/29", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/30", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/31", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/32", "correct": false, "error": "ModuleNotFoundError: No module named 'scipy'"}
+{"benchmark": "humaneval", "id": "HumanEval/33", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/34", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/35", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/36", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/37", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/38", "correct": false, "error": "AssertionError"}
+{"benchmark": "humaneval", "id": "HumanEval/39", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/40", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/41", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/42", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/43", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/44", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/45", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/46", "correct": false, "error": "AssertionError"}
+{"benchmark": "humaneval", "id": "HumanEval/47", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/48", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/49", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/50", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/51", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/52", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/53", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/54", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/55", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/56", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/57", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/58", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/59", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/60", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/61", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/62", "correct": false, "error": "SyntaxError: closing parenthesis ']' does not match opening parenthesis '('"}
+{"benchmark": "humaneval", "id": "HumanEval/63", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/64", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/65", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/66", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/67", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/68", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/69", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/70", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/71", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/72", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/73", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/74", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/75", "correct": false, "error": "AssertionError"}
+{"benchmark": "humaneval", "id": "HumanEval/76", "correct": false, "error": "TypeError: isclose() got an unexpected keyword argument 'rel'"}
+{"benchmark": "humaneval", "id": "HumanEval/77", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/78", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/79", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/80", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/81", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/82", "correct": false, "error": "AssertionError"}
+{"benchmark": "humaneval", "id": "HumanEval/83", "correct": false, "error": "AssertionError"}
+{"benchmark": "humaneval", "id": "HumanEval/84", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/85", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/86", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/87", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/88", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/89", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/90", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/91", "correct": false, "error": "AssertionError: Test 2"}
+{"benchmark": "humaneval", "id": "HumanEval/92", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/93", "correct": false, "error": "AssertionError: This prints if this assert fails 1 (good for debugging!)"}
+{"benchmark": "humaneval", "id": "HumanEval/94", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/95", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/96", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/97", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/98", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/99", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/100", "correct": false, "error": "AssertionError: Test 4"}
+{"benchmark": "humaneval", "id": "HumanEval/101", "correct": false, "error": "AssertionError"}
+{"benchmark": "humaneval", "id": "HumanEval/102", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/103", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/104", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/105", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/106", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/107", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/108", "correct": false, "error": "ValueError: invalid literal for int() with base 10: '-'"}
+{"benchmark": "humaneval", "id": "HumanEval/109", "correct": false, "error": "AssertionError: This prints if this assert fails 1 (good for debugging!)"}
+{"benchmark": "humaneval", "id": "HumanEval/110", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/111", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/112", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/113", "correct": false, "error": "AssertionError: Test 1"}
+{"benchmark": "humaneval", "id": "HumanEval/114", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/115", "correct": false, "error": "NameError: name 'math' is not defined. Did you forget to import 'math'?"}
+{"benchmark": "humaneval", "id": "HumanEval/116", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/117", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/118", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/119", "correct": false, "error": "AssertionError"}
+{"benchmark": "humaneval", "id": "HumanEval/120", "correct": false, "error": "AssertionError"}
+{"benchmark": "humaneval", "id": "HumanEval/121", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/122", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/123", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/124", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/125", "correct": false, "error": "AssertionError"}
+{"benchmark": "humaneval", "id": "HumanEval/126", "correct": false, "error": "ValueError: max() iterable argument is empty"}
+{"benchmark": "humaneval", "id": "HumanEval/127", "correct": false, "error": "AssertionError"}
+{"benchmark": "humaneval", "id": "HumanEval/128", "correct": false, "error": "AssertionError"}
+{"benchmark": "humaneval", "id": "HumanEval/129", "correct": false, "error": "AssertionError"}
+{"benchmark": "humaneval", "id": "HumanEval/130", "correct": false, "error": "AssertionError"}
+{"benchmark": "humaneval", "id": "HumanEval/131", "correct": false, "error": "AssertionError"}
+{"benchmark": "humaneval", "id": "HumanEval/132", "correct": false, "error": "SyntaxError: closing parenthesis ']' does not match opening parenthesis '('"}
+{"benchmark": "humaneval", "id": "HumanEval/133", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/134", "correct": false, "error": "IndexError: string index out of range"}
+{"benchmark": "humaneval", "id": "HumanEval/135", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/136", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/137", "correct": false, "error": "TypeError: Locale must be None, a string, or an iterable of two strings -- language code, encoding."}
+{"benchmark": "humaneval", "id": "HumanEval/138", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/139", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/140", "correct": false, "error": "AssertionError: This prints if this assert fails 3 (good for debugging!)"}
+{"benchmark": "humaneval", "id": "HumanEval/141", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/142", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/143", "correct": false, "error": "AssertionError"}
+{"benchmark": "humaneval", "id": "HumanEval/144", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/145", "correct": false, "error": "AssertionError"}
+{"benchmark": "humaneval", "id": "HumanEval/146", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/147", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/148", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/149", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/150", "correct": false, "error": "AssertionError"}
+{"benchmark": "humaneval", "id": "HumanEval/151", "correct": false, "error": "AssertionError: This prints if this assert fails 2 (good for debugging!)"}
+{"benchmark": "humaneval", "id": "HumanEval/152", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/153", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/154", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/155", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/156", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/157", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/158", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/159", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/160", "correct": false, "error": "AssertionError"}
+{"benchmark": "humaneval", "id": "HumanEval/161", "correct": false, "error": "AssertionError"}
+{"benchmark": "humaneval", "id": "HumanEval/162", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/163", "correct": false, "error": "AssertionError: Test 1"}
+{"benchmark": "ifeval", "id": "3479", "correct": true, "strict": [true, true], "loose": [true, true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "2567", "correct": true, "strict": [true], "loose": [true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "3631", "correct": true, "strict": [true], "loose": [true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "2447", "correct": false, "strict": [false], "loose": [true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "2337", "correct": false, "strict": [false, true], "loose": [false, true], "loose_correct": false}
+{"benchmark": "ifeval", "id": "1658", "correct": true, "strict": [true, true], "loose": [true, true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "1843", "correct": false, "strict": [false, true], "loose": [false, true], "loose_correct": false}
+{"benchmark": "ifeval", "id": "164", "correct": true, "strict": [true], "loose": [true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "1005", "correct": true, "strict": [true], "loose": [true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "2844", "correct": true, "strict": [true, true], "loose": [true, true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "19", "correct": false, "strict": [true, false], "loose": [true, true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "1268", "correct": true, "strict": [true], "loose": [true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "3672", "correct": true, "strict": [true, true, true], "loose": [true, true, true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "1512", "correct": true, "strict": [true, true], "loose": [true, true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "3506", "correct": true, "strict": [true, true], "loose": [true, true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "3272", "correct": true, "strict": [true, true, true], "loose": [true, true, true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "2749", "correct": true, "strict": [true], "loose": [true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "2273", "correct": false, "strict": [false], "loose": [false], "loose_correct": false}
+{"benchmark": "ifeval", "id": "357", "correct": true, "strict": [true], "loose": [true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "2829", "correct": true, "strict": [true], "loose": [true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "3263", "correct": true, "strict": [true], "loose": [true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "227", "correct": true, "strict": [true], "loose": [true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "181", "correct": false, "strict": [false], "loose": [false], "loose_correct": false}
+{"benchmark": "ifeval", "id": "1759", "correct": true, "strict": [true], "loose": [true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "3362", "correct": false, "strict": [false, true], "loose": [true, true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "1375", "correct": true, "strict": [true, true], "loose": [true, true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "2309", "correct": true, "strict": [true], "loose": [true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "3326", "correct": true, "strict": [true, true], "loose": [true, true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "3633", "correct": false, "strict": [false, true], "loose": [false, true], "loose_correct": false}
+{"benchmark": "ifeval", "id": "1670", "correct": true, "strict": [true, true, true], "loose": [true, true, true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "3518", "correct": true, "strict": [true, true], "loose": [true, true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "102", "correct": true, "strict": [true], "loose": [true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "2292", "correct": true, "strict": [true], "loose": [true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "2531", "correct": true, "strict": [true], "loose": [true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "167", "correct": true, "strict": [true], "loose": [true], "loose_correct": true}
+{"benchmark": "ifeval", "id": "3221", "correct": true, "strict": [true], "loose": [true], "loose_correct": true}

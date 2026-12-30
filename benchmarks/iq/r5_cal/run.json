@@ -66,10 +66,43 @@
       "nice": 10,
       "omp_num_threads": "2",
       "runner_sha256": "ed99ed865364d28113d73ac75a731cbdfa1596eeac425fb3a89592828fcb6764",
-      "peak_host_rss_bytes": 921653248
+      "peak_host_rss_bytes": 3417731072,
+      "load_and_warmup_seconds": 830.5696036849986,
+      "dram_bytes": 30345939456,
+      "kv_bytes": 692191232,
+      "checks": [
+        {
+          "group": "qkv",
+          "layer": 0,
+          "pcc": 0.9999948917286223,
+          "rel_err": 0.0055937268771231174
+        },
+        {
+          "group": "o",
+          "layer": 0,
+          "pcc": 0.9999921694040459,
+          "rel_err": 0.005833550821989775
+        },
+        {
+          "group": "gu",
+          "layer": 0,
+          "pcc": 0.9999925818156341,
+          "rel_err": 0.00568067841231823
+        },
+        {
+          "group": "down",
+          "layer": 0,
+          "pcc": 0.9999952532797489,
+          "rel_err": 0.005587958265095949
+        }
+      ],
+      "open_devices": [
+        "/dev/tenstorrent/1"
+      ]
     }
   ],
   "deepseek_notified": false,
-  "status": "loading",
-  "updated_at": "2026-12-29T20:09:41-08:00"
+  "status": "running",
+  "updated_at": "2026-12-29T22:08:21-08:00",
+  "current_benchmark": "ifeval"
 }

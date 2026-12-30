@@ -1,6 +1,6 @@
 # Standard benchmarks: Llama-3.3-70B-Instruct on TinyTens
 
-Real 80-layer **r5_cal (3.30 bpw)** model on **Tenstorrent P150a Card 1**. Status at this checkpoint: **loading**; updated 2026-12-29T20:09:41-08:00 (Pacific time). Incomplete rows are interim results.
+Real 80-layer **r5_cal (3.30 bpw)** model on **Tenstorrent P150a Card 1**. Status at this checkpoint: **running**; updated 2026-12-29T22:08:21-08:00 (Pacific time). Incomplete rows are interim results.
 
 Reference scores were verified against [Meta's Llama-3.3-70B-Instruct model card on Hugging Face](https://huggingface.co/meta-llama/Llama-3.3-70B-Instruct). Meta does not list GSM8K in its English benchmark table.
 
@@ -8,11 +8,11 @@ Reference scores were verified against [Meta's Llama-3.3-70B-Instruct model card
 
 | Benchmark | Answered / planned | Correct | Local accuracy | 95% Wilson CI | Meta BF16 | Truncated | Local decode tok/s |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| HumanEval (incomplete) | 2/164 | 2 | 100.0% | 34.2–100.0% | 88.4% | 0 | 14.14 |
-| IFEval (not started) | 0/250 | — | — | — | 92.1% | 0 | — |
-| GSM8K (not started) | 0/300 | — | — | — | Not listed | 0 | — |
-| MMLU-Pro (not started) | 0/300 | — | — | — | 68.9% | 0 | — |
-| MATH-500 (not started) | 0/200 | — | — | — | 77.0% | 0 | — |
+| HumanEval | 164/164 | 127 | 77.4% | 70.5–83.2% | 88.4% | 0 | 14.48 |
+| IFEval (incomplete) | 36/196 | 28 | 77.8% | 61.9–88.3% | 92.1% | 4 | 14.19 |
+| GSM8K (not started) | 0/232 | — | — | — | Not listed | 0 | — |
+| MMLU-Pro (not started) | 0/232 | — | — | — | 68.9% | 0 | — |
+| MATH-500 (not started) | 0/156 | — | — | — | 77.0% | 0 | — |
 
 ![Local benchmark scores compared with Meta BF16](../../assets/chart-iq-r5cal.png)
 
@@ -20,17 +20,30 @@ Reference scores were verified against [Meta's Llama-3.3-70B-Instruct model card
 
 Order: HumanEval → IFEval → GSM8K → MMLU-Pro → MATH-500. The budget ends at approximately 7:00 AM PT on December 30, 2026. Initial sizes: 164, 250, 300, 300 and 200.
 
-An initial throughput-based reduction was reversed after revising the scheduler; all original items are currently active.
+Subsets differ from initial sizes following throughput-based scheduling:
 
+- IFEval: 250 → 196.
+- GSM8K: 300 → 232.
+- MMLU-Pro: 300 → 232.
+- MATH-500: 200 → 156.
 
 The full history is in [r5_cal/plan.json](r5_cal/plan.json).
 
-Total answer time so far: 0.02 hours, excluding loading. Every answer is saved immediately; restarting skips saved answers.
+Total answer time so far: 1.78 hours, excluding loading. Every answer is saved immediately; restarting skips saved answers.
 
 - Session 1: 2026-12-29T20:02:58-08:00 to 2026-12-29T20:06:32-08:00; loading 141.5 s; device memory 28.26 GiB; peak host RSS 3.39 GiB; thermal trips 0 → 0.
-- Session 2: 2026-12-29T20:09:40-08:00 to ongoing; peak host RSS 0.86 GiB; thermal trips 0 → ongoing.
+- Session 2: 2026-12-29T20:09:40-08:00 to ongoing; loading 830.6 s; device memory 28.26 GiB; peak host RSS 3.18 GiB; thermal trips 0 → ongoing.
 
 Truncated answers remain in the denominator and are scored on the generated text.
+
+## IFEval details
+
+| Metric | Passed | Rate | 95% Wilson CI |
+|---|---:|---:|---:|
+| Strict prompt | 28/36 | 77.8% | 61.9–88.3% |
+| Loose prompt | 31/36 | 86.1% | 71.3–93.9% |
+| Strict instruction | 47/55 | 85.5% | 73.8–92.4% |
+| Loose instruction | 50/55 | 90.9% | 80.4–96.1% |
 
 ## Methodology
 
