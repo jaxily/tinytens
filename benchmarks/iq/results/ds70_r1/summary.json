@@ -1,19 +1,19 @@
 {
   "humaneval": {
-    "n": 0,
-    "correct": 0,
-    "accuracy": null,
+    "n": 5,
+    "correct": 4,
+    "accuracy": 0.8,
     "wilson95": [
-      null,
-      null
+      0.37553462976252533,
+      0.9637758913675698
     ],
-    "planned": 96,
+    "planned": 51,
     "initial": 164,
     "complete": false,
-    "truncated": 0,
-    "seconds": 0,
-    "output_tokens": 0,
-    "decode_tokens_per_second": null
+    "truncated": 1,
+    "seconds": 947.0807569209719,
+    "output_tokens": 11568,
+    "decode_tokens_per_second": 12.872575362425168
   },
   "ifeval": {
     "n": 0,
@@ -64,19 +64,19 @@
     "decode_tokens_per_second": null
   },
   "math": {
-    "n": 1,
-    "correct": 1,
-    "accuracy": 1.0,
+    "n": 74,
+    "correct": 44,
+    "accuracy": 0.5945945945945946,
     "wilson95": [
-      0.20654931437723745,
-      1
+      0.4807583890640794,
+      0.6990943553744422
     ],
-    "planned": 115,
+    "planned": 74,
     "initial": 200,
-    "complete": false,
-    "truncated": 0,
-    "seconds": 76.69467997299216,
-    "output_tokens": 1070,
-    "decode_tokens_per_second": 14.54220671483142
+    "complete": true,
+    "truncated": 29,
+    "seconds": 16884.331581344974,
+    "output_tokens": 203919,
+    "decode_tokens_per_second": 12.44666469460392
   }
 }

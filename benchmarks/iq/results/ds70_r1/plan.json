@@ -195,48 +195,7 @@
       "test/algebra/2102.json",
       "test/algebra/2780.json",
       "test/algebra/1349.json",
-      "test/intermediate_algebra/1408.json",
-      "test/prealgebra/1251.json",
-      "test/prealgebra/1356.json",
-      "test/algebra/2036.json",
-      "test/intermediate_algebra/964.json",
-      "test/intermediate_algebra/690.json",
-      "test/prealgebra/951.json",
-      "test/intermediate_algebra/1350.json",
-      "test/algebra/2430.json",
-      "test/prealgebra/631.json",
-      "test/intermediate_algebra/2146.json",
-      "test/number_theory/1000.json",
-      "test/algebra/1265.json",
-      "test/algebra/2743.json",
-      "test/precalculus/659.json",
-      "test/number_theory/1287.json",
-      "test/intermediate_algebra/1210.json",
-      "test/number_theory/631.json",
-      "test/precalculus/1201.json",
-      "test/algebra/694.json",
-      "test/algebra/1214.json",
-      "test/intermediate_algebra/754.json",
-      "test/number_theory/22.json",
-      "test/algebra/841.json",
-      "test/algebra/1936.json",
-      "test/number_theory/864.json",
-      "test/precalculus/990.json",
-      "test/intermediate_algebra/1126.json",
-      "test/geometry/183.json",
-      "test/intermediate_algebra/991.json",
-      "test/number_theory/686.json",
-      "test/prealgebra/307.json",
-      "test/algebra/2159.json",
-      "test/precalculus/190.json",
-      "test/algebra/2214.json",
-      "test/geometry/880.json",
-      "test/algebra/2680.json",
-      "test/number_theory/13.json",
-      "test/intermediate_algebra/1232.json",
-      "test/counting_and_probability/765.json",
-      "test/geometry/1097.json",
-      "test/algebra/2046.json"
+      "test/intermediate_algebra/1408.json"
     ],
     "humaneval": [
       "HumanEval/0",
@@ -289,52 +248,7 @@
       "HumanEval/47",
       "HumanEval/48",
       "HumanEval/49",
-      "HumanEval/50",
-      "HumanEval/51",
-      "HumanEval/52",
-      "HumanEval/53",
-      "HumanEval/54",
-      "HumanEval/55",
-      "HumanEval/56",
-      "HumanEval/57",
-      "HumanEval/58",
-      "HumanEval/59",
-      "HumanEval/60",
-      "HumanEval/61",
-      "HumanEval/62",
-      "HumanEval/63",
-      "HumanEval/64",
-      "HumanEval/65",
-      "HumanEval/66",
-      "HumanEval/67",
-      "HumanEval/68",
-      "HumanEval/69",
-      "HumanEval/70",
-      "HumanEval/71",
-      "HumanEval/72",
-      "HumanEval/73",
-      "HumanEval/74",
-      "HumanEval/75",
-      "HumanEval/76",
-      "HumanEval/77",
-      "HumanEval/78",
-      "HumanEval/79",
-      "HumanEval/80",
-      "HumanEval/81",
-      "HumanEval/82",
-      "HumanEval/83",
-      "HumanEval/84",
-      "HumanEval/85",
-      "HumanEval/86",
-      "HumanEval/87",
-      "HumanEval/88",
-      "HumanEval/89",
-      "HumanEval/90",
-      "HumanEval/91",
-      "HumanEval/92",
-      "HumanEval/93",
-      "HumanEval/94",
-      "HumanEval/95"
+      "HumanEval/50"
     ],
     "ifeval": [],
     "mmlu_pro": []
@@ -395,6 +309,38 @@
         "humaneval": [
           99,
           96
+        ]
+      }
+    },
+    {
+      "at": "2026-12-30T00:40:52-08:00",
+      "current": "math",
+      "projected_seconds": 25000,
+      "available_seconds": 21667,
+      "counts": {
+        "math": [
+          115,
+          100
+        ],
+        "humaneval": [
+          96,
+          83
+        ]
+      }
+    },
+    {
+      "at": "2026-12-30T02:46:28-08:00",
+      "current": "math",
+      "projected_seconds": 22811,
+      "available_seconds": 14132,
+      "counts": {
+        "math": [
+          100,
+          74
+        ],
+        "humaneval": [
+          83,
+          51
         ]
       }
     }
