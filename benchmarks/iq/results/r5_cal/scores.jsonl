@@ -877,3 +877,169 @@
 {"benchmark": "math", "id": "test/geometry/547.json", "correct": false, "predicted": "24", "expected": "54", "method": "numeric"}
 {"benchmark": "math", "id": "test/precalculus/625.json", "correct": true, "predicted": "\\begin{pmatrix} \\frac{16}{49} \\\\ \\frac{48}{49} \\\\ \\frac{24}{49} \\end{pmatrix}", "expected": "\\begin{pmatrix} 16/49 \\\\ 48/49 \\\\ 24/49 \\end{pmatrix}", "method": "equivalent"}
 {"benchmark": "math", "id": "test/algebra/2476.json", "correct": true, "predicted": "10", "expected": "10", "method": "normalized"}
+{"benchmark": "math", "id": "test/algebra/2043.json", "correct": false, "predicted": "(2, \\infty)", "expected": "(-\\infty, 2) \\cup (3, \\infty)", "method": "different"}
+{"benchmark": "math", "id": "test/intermediate_algebra/591.json", "correct": false, "predicted": null, "expected": "24", "method": "missing"}
+{"benchmark": "math", "id": "test/counting_and_probability/188.json", "correct": false, "predicted": "\\frac{5}{9}", "expected": "\\frac{1}{2}", "method": "different"}
+{"benchmark": "math", "id": "test/precalculus/681.json", "correct": true, "predicted": "\\frac{1}{8}", "expected": "\\frac{1}{8}", "method": "normalized"}
+{"benchmark": "math", "id": "test/algebra/1796.json", "correct": true, "predicted": "2\\sqrt{5}", "expected": "2\\sqrt{5}", "method": "normalized"}
+{"benchmark": "math", "id": "test/intermediate_algebra/362.json", "correct": false, "predicted": null, "expected": "40", "method": "missing"}
+{"benchmark": "math", "id": "test/intermediate_algebra/1779.json", "correct": false, "predicted": null, "expected": "15", "method": "missing"}
+{"benchmark": "math", "id": "test/intermediate_algebra/2046.json", "correct": true, "predicted": "2", "expected": "2", "method": "normalized"}
+{"benchmark": "math", "id": "test/intermediate_algebra/1151.json", "correct": false, "predicted": "\\sqrt{2}", "expected": "1", "method": "different"}
+{"benchmark": "math", "id": "test/counting_and_probability/71.json", "correct": true, "predicted": "3", "expected": "3", "method": "normalized"}
+{"benchmark": "math", "id": "test/geometry/347.json", "correct": false, "predicted": "90", "expected": "76^\\circ", "method": "numeric"}
+{"benchmark": "math", "id": "test/intermediate_algebra/1981.json", "correct": true, "predicted": "(2, 12) \\cup (12, 102)", "expected": "(2,12) \\cup (12,102)", "method": "normalized"}
+{"benchmark": "math", "id": "test/counting_and_probability/1114.json", "correct": true, "predicted": "\\frac{11}{36}", "expected": "\\frac{11}{36}", "method": "normalized"}
+{"benchmark": "math", "id": "test/counting_and_probability/119.json", "correct": true, "predicted": "-125", "expected": "-125", "method": "normalized"}
+{"benchmark": "math", "id": "test/intermediate_algebra/1791.json", "correct": false, "predicted": null, "expected": "-\\frac{3}{8}", "method": "missing"}
+{"benchmark": "math", "id": "test/prealgebra/1834.json", "correct": true, "predicted": "\\sqrt{53}", "expected": "\\sqrt{53}", "method": "normalized"}
+{"benchmark": "math", "id": "test/prealgebra/1302.json", "correct": true, "predicted": "11\\sqrt{2}", "expected": "11\\sqrt2", "method": "normalized"}
+{"benchmark": "math", "id": "test/intermediate_algebra/986.json", "correct": false, "predicted": null, "expected": "\\frac{16}{5}", "method": "missing"}
+{"benchmark": "math", "id": "test/algebra/1035.json", "correct": true, "predicted": "3", "expected": "3", "method": "normalized"}
+{"benchmark": "math", "id": "test/algebra/853.json", "correct": false, "predicted": null, "expected": "12", "method": "missing"}
+{"benchmark": "math", "id": "test/algebra/2427.json", "correct": false, "predicted": null, "expected": "10", "method": "missing"}
+{"benchmark": "math", "id": "test/precalculus/323.json", "correct": false, "predicted": null, "expected": "y = 2x + 3", "method": "missing"}
+{"benchmark": "math", "id": "test/intermediate_algebra/966.json", "correct": false, "predicted": "24", "expected": "16", "method": "numeric"}
+{"benchmark": "math", "id": "test/intermediate_algebra/1111.json", "correct": false, "predicted": "(\\frac{400}{2+\\pi})^2", "expected": "\\frac{20000}{\\pi}", "method": "different"}
+{"benchmark": "math", "id": "test/number_theory/753.json", "correct": false, "predicted": "17", "expected": "13", "method": "numeric"}
+{"benchmark": "math", "id": "test/algebra/824.json", "correct": false, "predicted": "13", "expected": "12", "method": "numeric"}
+{"benchmark": "math", "id": "test/precalculus/742.json", "correct": false, "predicted": "0.118", "expected": "\\frac{9}{100}", "method": "different"}
+{"benchmark": "math", "id": "test/algebra/251.json", "correct": true, "predicted": "2", "expected": "2", "method": "normalized"}
+{"benchmark": "math", "id": "test/prealgebra/1973.json", "correct": true, "predicted": "4", "expected": "4", "method": "normalized"}
+{"benchmark": "math", "id": "test/intermediate_algebra/1510.json", "correct": false, "predicted": null, "expected": "0", "method": "missing"}
+{"benchmark": "math", "id": "test/prealgebra/572.json", "correct": true, "predicted": "0.15", "expected": "0.15", "method": "normalized"}
+{"benchmark": "math", "id": "test/precalculus/541.json", "correct": true, "predicted": "\\left(\\frac{3}{2}, -13\\right)", "expected": "\\left( \\frac{3}{2}, -13 \\right)", "method": "normalized"}
+{"benchmark": "math", "id": "test/prealgebra/1003.json", "correct": false, "predicted": "\\frac{45}{2}", "expected": "\\frac{270}7\\text{ degrees}", "method": "different"}
+{"benchmark": "math", "id": "test/number_theory/488.json", "correct": true, "predicted": "58", "expected": "58", "method": "normalized"}
+{"benchmark": "math", "id": "test/algebra/776.json", "correct": false, "predicted": "-5", "expected": "-2", "method": "numeric"}
+{"benchmark": "math", "id": "test/precalculus/34.json", "correct": true, "predicted": "-4", "expected": "-4", "method": "normalized"}
+{"benchmark": "math", "id": "test/algebra/791.json", "correct": true, "predicted": "41", "expected": "41", "method": "normalized"}
+{"benchmark": "math", "id": "test/algebra/1457.json", "correct": true, "predicted": "-120", "expected": "-120", "method": "normalized"}
+{"benchmark": "math", "id": "test/counting_and_probability/216.json", "correct": true, "predicted": "1940", "expected": "1940", "method": "normalized"}
+{"benchmark": "math", "id": "test/number_theory/911.json", "correct": true, "predicted": "3", "expected": "3", "method": "normalized"}
+{"benchmark": "math", "id": "test/algebra/1332.json", "correct": true, "predicted": "9", "expected": "9", "method": "normalized"}
+{"benchmark": "math", "id": "test/counting_and_probability/1014.json", "correct": true, "predicted": "480", "expected": "480", "method": "normalized"}
+{"benchmark": "math", "id": "test/counting_and_probability/199.json", "correct": false, "predicted": null, "expected": "13", "method": "missing"}
+{"benchmark": "math", "id": "test/algebra/2264.json", "correct": true, "predicted": "1+2i", "expected": "1+2i", "method": "normalized"}
+{"benchmark": "math", "id": "test/number_theory/737.json", "correct": false, "predicted": "1", "expected": "284", "method": "numeric"}
+{"benchmark": "math", "id": "test/algebra/187.json", "correct": true, "predicted": "3", "expected": "3", "method": "normalized"}
+{"benchmark": "math", "id": "test/prealgebra/65.json", "correct": true, "predicted": "6", "expected": "6", "method": "normalized"}
+{"benchmark": "math", "id": "test/geometry/178.json", "correct": true, "predicted": "2", "expected": "2", "method": "normalized"}
+{"benchmark": "math", "id": "test/algebra/2470.json", "correct": true, "predicted": "137 \\frac{1}{2}", "expected": "137 \\frac{1}{2}", "method": "normalized"}
+{"benchmark": "math", "id": "test/precalculus/145.json", "correct": false, "predicted": null, "expected": "\\begin{pmatrix} -7 \\\\ 16 \\\\ 5 \\end{pmatrix}", "method": "missing"}
+{"benchmark": "math", "id": "test/intermediate_algebra/1806.json", "correct": false, "predicted": "3", "expected": "\\frac{13}{4}", "method": "different"}
+{"benchmark": "math", "id": "test/geometry/283.json", "correct": false, "predicted": "\\frac{28}{3}", "expected": "8", "method": "different"}
+{"benchmark": "math", "id": "test/counting_and_probability/51.json", "correct": true, "predicted": "\\frac{13}{18}", "expected": "\\frac{13}{18}", "method": "normalized"}
+{"benchmark": "math", "id": "test/precalculus/1303.json", "correct": false, "predicted": "10", "expected": "\\sqrt{51}", "method": "different"}
+{"benchmark": "math", "id": "test/counting_and_probability/377.json", "correct": true, "predicted": "\\frac{2240}{78125}", "expected": "\\frac{448}{15625}", "method": "equivalent"}
+{"benchmark": "math", "id": "test/intermediate_algebra/1405.json", "correct": false, "predicted": null, "expected": "16 \\sqrt{3}", "method": "missing"}
+{"benchmark": "math", "id": "test/intermediate_algebra/337.json", "correct": true, "predicted": "22", "expected": "22", "method": "normalized"}
+{"benchmark": "math", "id": "test/prealgebra/1187.json", "correct": false, "predicted": "78.5", "expected": "21", "method": "numeric"}
+{"benchmark": "math", "id": "test/prealgebra/1743.json", "correct": true, "predicted": "3", "expected": "3", "method": "normalized"}
+{"benchmark": "math", "id": "test/prealgebra/1203.json", "correct": true, "predicted": "36", "expected": "\\$36", "method": "equivalent"}
+{"benchmark": "math", "id": "test/counting_and_probability/508.json", "correct": true, "predicted": "10080", "expected": "10,\\!080", "method": "numeric"}
+{"benchmark": "math", "id": "test/number_theory/203.json", "correct": false, "predicted": "12", "expected": "14", "method": "numeric"}
+{"benchmark": "math", "id": "test/precalculus/902.json", "correct": false, "predicted": "6", "expected": "\\sqrt{66}", "method": "different"}
+{"benchmark": "math", "id": "test/algebra/2102.json", "correct": true, "predicted": "56", "expected": "56", "method": "normalized"}
+{"benchmark": "math", "id": "test/algebra/2780.json", "correct": true, "predicted": "18.90", "expected": "\\$18.90", "method": "equivalent"}
+{"benchmark": "math", "id": "test/algebra/1349.json", "correct": false, "predicted": "Angela", "expected": "\\text{Evelyn}", "method": "different"}
+{"benchmark": "math", "id": "test/intermediate_algebra/1408.json", "correct": false, "predicted": null, "expected": "-2", "method": "missing"}
+{"benchmark": "math", "id": "test/prealgebra/1251.json", "correct": true, "predicted": "8", "expected": "8", "method": "normalized"}
+{"benchmark": "math", "id": "test/prealgebra/1356.json", "correct": true, "predicted": "4/9", "expected": "\\frac{4}{9}", "method": "equivalent"}
+{"benchmark": "math", "id": "test/algebra/2036.json", "correct": true, "predicted": "3\\sqrt{13}", "expected": "3\\sqrt{13}", "method": "normalized"}
+{"benchmark": "math", "id": "test/intermediate_algebra/964.json", "correct": false, "predicted": "3", "expected": "1", "method": "numeric"}
+{"benchmark": "math", "id": "test/intermediate_algebra/690.json", "correct": true, "predicted": "(1, -16, -4, 43)", "expected": "(1,-16,-4,43)", "method": "normalized"}
+{"benchmark": "math", "id": "test/prealgebra/951.json", "correct": true, "predicted": "12", "expected": "12", "method": "normalized"}
+{"benchmark": "math", "id": "test/intermediate_algebra/1350.json", "correct": false, "predicted": "8", "expected": "14", "method": "numeric"}
+{"benchmark": "math", "id": "test/algebra/2430.json", "correct": true, "predicted": "8", "expected": "8", "method": "normalized"}
+{"benchmark": "math", "id": "test/prealgebra/631.json", "correct": false, "predicted": "4", "expected": "2", "method": "numeric"}
+{"benchmark": "math", "id": "test/intermediate_algebra/2146.json", "correct": false, "predicted": null, "expected": "406", "method": "missing"}
+{"benchmark": "math", "id": "test/number_theory/1000.json", "correct": false, "predicted": null, "expected": "44", "method": "missing"}
+{"benchmark": "math", "id": "test/algebra/1265.json", "correct": true, "predicted": "\\frac{3}{2}", "expected": "\\frac{3}{2}", "method": "normalized"}
+{"benchmark": "math", "id": "test/algebra/2743.json", "correct": true, "predicted": "29", "expected": "29", "method": "normalized"}
+{"benchmark": "math", "id": "test/precalculus/659.json", "correct": false, "predicted": null, "expected": "5x - 7y + 11z + 4 = 0", "method": "missing"}
+{"benchmark": "math", "id": "test/number_theory/1287.json", "correct": true, "predicted": "8", "expected": "8", "method": "normalized"}
+{"benchmark": "math", "id": "test/intermediate_algebra/1210.json", "correct": false, "predicted": "-2x - 3", "expected": "-13x+3", "method": "different"}
+{"benchmark": "math", "id": "test/number_theory/631.json", "correct": false, "predicted": null, "expected": "36", "method": "missing"}
+{"benchmark": "math", "id": "test/precalculus/1201.json", "correct": false, "predicted": "6", "expected": "11", "method": "numeric"}
+{"benchmark": "math", "id": "test/algebra/694.json", "correct": true, "predicted": "16", "expected": "16", "method": "normalized"}
+{"benchmark": "math", "id": "test/algebra/1214.json", "correct": true, "predicted": "1", "expected": "1", "method": "normalized"}
+{"benchmark": "math", "id": "test/intermediate_algebra/754.json", "correct": true, "predicted": "\\textbf{(B)}", "expected": "\\text{(B)}", "method": "normalized"}
+{"benchmark": "math", "id": "test/number_theory/22.json", "correct": false, "predicted": "3", "expected": "2", "method": "numeric"}
+{"benchmark": "math", "id": "test/algebra/841.json", "correct": true, "predicted": "350", "expected": "350", "method": "normalized"}
+{"benchmark": "math", "id": "test/algebra/1936.json", "correct": true, "predicted": "-1", "expected": "-1", "method": "normalized"}
+{"benchmark": "math", "id": "test/number_theory/864.json", "correct": true, "predicted": "52_8", "expected": "52_8", "method": "normalized"}
+{"benchmark": "math", "id": "test/precalculus/990.json", "correct": false, "predicted": null, "expected": "6 - 5i", "method": "missing"}
+{"benchmark": "math", "id": "test/intermediate_algebra/1126.json", "correct": true, "predicted": "16", "expected": "16", "method": "normalized"}
+{"benchmark": "math", "id": "test/geometry/183.json", "correct": true, "predicted": "145", "expected": "145^\\circ", "method": "normalized"}
+{"benchmark": "math", "id": "test/intermediate_algebra/991.json", "correct": false, "predicted": null, "expected": "3", "method": "missing"}
+{"benchmark": "math", "id": "test/number_theory/686.json", "correct": true, "predicted": "4", "expected": "4", "method": "normalized"}
+{"benchmark": "math", "id": "test/prealgebra/307.json", "correct": true, "predicted": "240", "expected": "240", "method": "normalized"}
+{"benchmark": "math", "id": "test/algebra/2159.json", "correct": true, "predicted": "11", "expected": "11", "method": "normalized"}
+{"benchmark": "math", "id": "test/precalculus/190.json", "correct": false, "predicted": null, "expected": "\\frac{9}{256}", "method": "missing"}
+{"benchmark": "math", "id": "test/algebra/2214.json", "correct": true, "predicted": "4", "expected": "4", "method": "normalized"}
+{"benchmark": "math", "id": "test/geometry/880.json", "correct": false, "predicted": null, "expected": "2\\sqrt{113}", "method": "missing"}
+{"benchmark": "math", "id": "test/algebra/2680.json", "correct": true, "predicted": "5r^5", "expected": "5r^5", "method": "normalized"}
+{"benchmark": "math", "id": "test/number_theory/13.json", "correct": true, "predicted": "64", "expected": "64", "method": "normalized"}
+{"benchmark": "math", "id": "test/intermediate_algebra/1232.json", "correct": false, "predicted": "0.388", "expected": "\\frac{5}{13}", "method": "different"}
+{"benchmark": "math", "id": "test/counting_and_probability/765.json", "correct": false, "predicted": "90", "expected": "110", "method": "numeric"}
+{"benchmark": "math", "id": "test/geometry/1097.json", "correct": true, "predicted": "63", "expected": "63", "method": "normalized"}
+{"benchmark": "math", "id": "test/algebra/2046.json", "correct": true, "predicted": "x^3 + 3x - 6", "expected": "x^3+3x-6", "method": "normalized"}
+{"benchmark": "math", "id": "test/algebra/1529.json", "correct": true, "predicted": "1", "expected": "1", "method": "normalized"}
+{"benchmark": "math", "id": "test/algebra/988.json", "correct": true, "predicted": "11", "expected": "11", "method": "normalized"}
+{"benchmark": "math", "id": "test/counting_and_probability/23957.json", "correct": true, "predicted": "210", "expected": "210", "method": "normalized"}
+{"benchmark": "math", "id": "test/number_theory/914.json", "correct": true, "predicted": "9", "expected": "9", "method": "normalized"}
+{"benchmark": "math", "id": "test/intermediate_algebra/117.json", "correct": false, "predicted": null, "expected": "15", "method": "missing"}
+{"benchmark": "math", "id": "test/number_theory/183.json", "correct": false, "predicted": "9", "expected": "14", "method": "numeric"}
+{"benchmark": "math", "id": "test/intermediate_algebra/1102.json", "correct": true, "predicted": "-2,1", "expected": "-2,1", "method": "normalized"}
+{"benchmark": "math", "id": "test/prealgebra/1272.json", "correct": true, "predicted": "\\frac{13}{15}", "expected": "\\frac{13}{15}", "method": "normalized"}
+{"benchmark": "math", "id": "test/counting_and_probability/761.json", "correct": true, "predicted": "3", "expected": "3", "method": "normalized"}
+{"benchmark": "math", "id": "test/prealgebra/993.json", "correct": true, "predicted": "1250", "expected": "1250", "method": "normalized"}
+{"benchmark": "math", "id": "test/geometry/967.json", "correct": true, "predicted": "72", "expected": "72", "method": "normalized"}
+{"benchmark": "math", "id": "test/geometry/477.json", "correct": true, "predicted": "216", "expected": "216", "method": "normalized"}
+{"benchmark": "math", "id": "test/intermediate_algebra/1365.json", "correct": false, "predicted": null, "expected": "15", "method": "missing"}
+{"benchmark": "math", "id": "test/prealgebra/2057.json", "correct": true, "predicted": "90", "expected": "90", "method": "normalized"}
+{"benchmark": "math", "id": "test/intermediate_algebra/1014.json", "correct": true, "predicted": "50", "expected": "50", "method": "normalized"}
+{"benchmark": "math", "id": "test/number_theory/1128.json", "correct": true, "predicted": "2", "expected": "2", "method": "normalized"}
+{"benchmark": "math", "id": "test/intermediate_algebra/128.json", "correct": false, "predicted": "odd", "expected": "\\text{even}", "method": "different"}
+{"benchmark": "math", "id": "test/algebra/1098.json", "correct": true, "predicted": "6 + 9i", "expected": "6+9i", "method": "normalized"}
+{"benchmark": "math", "id": "test/prealgebra/378.json", "correct": true, "predicted": "10", "expected": "10", "method": "normalized"}
+{"benchmark": "math", "id": "test/algebra/2176.json", "correct": false, "predicted": "2", "expected": "3", "method": "numeric"}
+{"benchmark": "math", "id": "test/intermediate_algebra/662.json", "correct": false, "predicted": "1", "expected": "1 \\pm \\sqrt{19}", "method": "different"}
+{"benchmark": "math", "id": "test/algebra/1937.json", "correct": true, "predicted": "1600", "expected": "1600", "method": "normalized"}
+{"benchmark": "math", "id": "test/algebra/346.json", "correct": true, "predicted": "7", "expected": "7", "method": "normalized"}
+{"benchmark": "math", "id": "test/precalculus/927.json", "correct": true, "predicted": "90", "expected": "90^\\circ", "method": "normalized"}
+{"benchmark": "math", "id": "test/algebra/2193.json", "correct": true, "predicted": "5", "expected": "x=5", "method": "equivalent"}
+{"benchmark": "math", "id": "test/counting_and_probability/389.json", "correct": true, "predicted": "28", "expected": "28", "method": "normalized"}
+{"benchmark": "math", "id": "test/algebra/1303.json", "correct": true, "predicted": "4", "expected": "4", "method": "normalized"}
+{"benchmark": "math", "id": "test/algebra/567.json", "correct": true, "predicted": "1", "expected": "1", "method": "normalized"}
+{"benchmark": "math", "id": "test/geometry/615.json", "correct": true, "predicted": "106", "expected": "106^\\circ", "method": "normalized"}
+{"benchmark": "math", "id": "test/intermediate_algebra/1407.json", "correct": false, "predicted": null, "expected": "6", "method": "missing"}
+{"benchmark": "math", "id": "test/algebra/1339.json", "correct": true, "predicted": "600", "expected": "600", "method": "normalized"}
+{"benchmark": "math", "id": "test/counting_and_probability/181.json", "correct": false, "predicted": "12", "expected": "19", "method": "numeric"}
+{"benchmark": "math", "id": "test/prealgebra/1238.json", "correct": true, "predicted": "2", "expected": "2", "method": "normalized"}
+{"benchmark": "math", "id": "test/precalculus/703.json", "correct": false, "predicted": null, "expected": "8 \\pi", "method": "missing"}
+{"benchmark": "math", "id": "test/prealgebra/1128.json", "correct": true, "predicted": "64", "expected": "64", "method": "normalized"}
+{"benchmark": "math", "id": "test/algebra/686.json", "correct": false, "predicted": null, "expected": "4", "method": "missing"}
+{"benchmark": "math", "id": "test/number_theory/634.json", "correct": true, "predicted": "333", "expected": "333", "method": "normalized"}
+{"benchmark": "math", "id": "test/number_theory/234.json", "correct": false, "predicted": "15", "expected": "16", "method": "numeric"}
+{"benchmark": "math", "id": "test/geometry/172.json", "correct": false, "predicted": "16", "expected": "8", "method": "numeric"}
+{"benchmark": "math", "id": "test/counting_and_probability/10.json", "correct": true, "predicted": "4", "expected": "4", "method": "normalized"}
+{"benchmark": "math", "id": "test/precalculus/1133.json", "correct": false, "predicted": "a^2 + b^2 + c^2", "expected": "3R^2", "method": "different"}
+{"benchmark": "math", "id": "test/intermediate_algebra/102.json", "correct": false, "predicted": "1", "expected": "2", "method": "numeric"}
+{"benchmark": "math", "id": "test/intermediate_algebra/515.json", "correct": true, "predicted": "\\frac{4}{3}", "expected": "\\frac43", "method": "normalized"}
+{"benchmark": "math", "id": "test/prealgebra/1558.json", "correct": true, "predicted": "1.25", "expected": "1.25", "method": "normalized"}
+{"benchmark": "math", "id": "test/prealgebra/1297.json", "correct": true, "predicted": "9", "expected": "9", "method": "normalized"}
+{"benchmark": "math", "id": "test/algebra/170.json", "correct": true, "predicted": "11", "expected": "11", "method": "normalized"}
+{"benchmark": "math", "id": "test/prealgebra/1908.json", "correct": true, "predicted": "3", "expected": "3", "method": "normalized"}
+{"benchmark": "math", "id": "test/number_theory/255.json", "correct": true, "predicted": "4", "expected": "4", "method": "normalized"}
+{"benchmark": "math", "id": "test/number_theory/533.json", "correct": false, "predicted": "42", "expected": "1030", "method": "numeric"}
+{"benchmark": "math", "id": "test/geometry/1140.json", "correct": false, "predicted": "\\frac{480}{17}", "expected": "\\frac{3840}{289}", "method": "different"}
+{"benchmark": "math", "id": "test/algebra/2517.json", "correct": false, "predicted": null, "expected": "-\\frac{35}{9}", "method": "missing"}
+{"benchmark": "math", "id": "test/number_theory/427.json", "correct": false, "predicted": "71", "expected": "25", "method": "numeric"}
+{"benchmark": "math", "id": "test/intermediate_algebra/1898.json", "correct": true, "predicted": "-5", "expected": "-5", "method": "normalized"}
+{"benchmark": "math", "id": "test/number_theory/357.json", "correct": false, "predicted": "3", "expected": "21", "method": "numeric"}
+{"benchmark": "math", "id": "test/precalculus/1199.json", "correct": false, "predicted": "\\frac{\\pi}{2}", "expected": "\\pi", "method": "different"}
+{"benchmark": "math", "id": "test/precalculus/1146.json", "correct": false, "predicted": "\\frac{63}{64}", "expected": "\\frac{35}{64}", "method": "different"}
+{"benchmark": "math", "id": "test/algebra/1553.json", "correct": true, "predicted": "3", "expected": "3", "method": "normalized"}
+{"benchmark": "math", "id": "test/prealgebra/1686.json", "correct": true, "predicted": "4", "expected": "4", "method": "normalized"}

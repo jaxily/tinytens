@@ -1,6 +1,6 @@
 # Standard benchmarks: Llama-3.3-70B-Instruct on TinyTens
 
-Real 80-layer **r5_cal (3.30 bpw)** model on **Tenstorrent P150a Card 1**. Status at this checkpoint: **running**; updated 2026-12-30T04:28:57-08:00 (Pacific time). Incomplete rows are interim results.
+Real 80-layer **r5_cal (3.30 bpw)** model on **Tenstorrent P150a Card 1**. Status at this checkpoint: **completed**; updated 2026-12-30T06:36:19-08:00 (Pacific time). Incomplete rows are interim results.
 
 Reference scores were verified against [Meta's Llama-3.3-70B-Instruct model card on Hugging Face](https://huggingface.co/meta-llama/Llama-3.3-70B-Instruct). Meta does not list GSM8K in its English benchmark table.
 
@@ -12,7 +12,7 @@ Reference scores were verified against [Meta's Llama-3.3-70B-Instruct model card
 | IFEval | 205/205 | 173 | 84.4% | 78.8–88.7% | 92.1% | 10 | 14.80 |
 | GSM8K | 248/248 | 225 | 90.7% | 86.5–93.7% | Not listed | 1 | 15.13 |
 | MMLU-Pro | 255/255 | 148 | 58.0% | 51.9–63.9% | 68.9% | 13 | 14.55 |
-| MATH-500 (incomplete) | 7/156 | 5 | 71.4% | 35.9–91.8% | 77.0% | 0 | 14.80 |
+| MATH-500 | 173/173 | 102 | 59.0% | 51.5–66.0% | 77.0% | 27 | 14.70 |
 
 ![Local benchmark scores compared with Meta BF16](../../assets/chart-iq-r5cal.png)
 
@@ -25,16 +25,16 @@ Subsets differ from initial sizes following throughput-based scheduling:
 - IFEval: 250 → 205.
 - GSM8K: 300 → 248.
 - MMLU-Pro: 300 → 255.
-- MATH-500: 200 → 156.
+- MATH-500: 200 → 173.
 
 The full history is in [r5_cal/plan.json](r5_cal/plan.json).
 
-Total answer time so far: 7.97 hours, excluding loading. Every answer is saved immediately; restarting skips saved answers.
+Total answer time so far: 10.09 hours, excluding loading. Every answer is saved immediately; restarting skips saved answers.
 
 - Session 1: 2026-12-29T20:02:58-08:00 to 2026-12-29T20:06:32-08:00; loading 141.5 s; device memory 28.26 GiB; peak host RSS 3.39 GiB; thermal trips 0 → 0.
 - Session 2: 2026-12-29T20:09:40-08:00 to 2026-12-29T22:14:16-08:00; loading 830.6 s; device memory 28.26 GiB; peak host RSS 3.18 GiB; thermal trips 0 → 0.
 - Session 3: 2026-12-29T22:15:09-08:00 to ongoing; loading 83.5 s; device memory 28.26 GiB; peak host RSS 3.42 GiB; thermal trips 0 → ongoing.
-- Session 4: 2026-12-30T00:38:30-08:00 to ongoing; loading 151.9 s; device memory 28.26 GiB; peak host RSS 3.35 GiB; thermal trips 0 → ongoing.
+- Session 4: 2026-12-30T00:38:30-08:00 to 2026-12-30T06:36:19-08:00; loading 151.9 s; device memory 28.26 GiB; peak host RSS 3.35 GiB; thermal trips 0 → 0.
 
 Truncated answers remain in the denominator and are scored on the generated text.
 

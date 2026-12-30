@@ -137,19 +137,19 @@
     "macro_accuracy": 0.5822890559732665
   },
   "math": {
-    "n": 7,
-    "correct": 5,
-    "accuracy": 0.7142857142857143,
+    "n": 173,
+    "correct": 102,
+    "accuracy": 0.5895953757225434,
     "wilson95": [
-      0.35893445183261935,
-      0.9177810759959433
+      0.515122811595338,
+      0.6601754482512515
     ],
-    "planned": 156,
+    "planned": 173,
     "initial": 200,
-    "complete": false,
-    "truncated": 0,
-    "seconds": 282.08899545200984,
-    "output_tokens": 3409,
-    "decode_tokens_per_second": 14.79527020547413
+    "complete": true,
+    "truncated": 27,
+    "seconds": 7923.952892508911,
+    "output_tokens": 96387,
+    "decode_tokens_per_second": 14.69688895629015
   }
 }

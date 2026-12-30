@@ -1038,7 +1038,24 @@
       "test/number_theory/234.json",
       "test/geometry/172.json",
       "test/counting_and_probability/10.json",
-      "test/precalculus/1133.json"
+      "test/precalculus/1133.json",
+      "test/intermediate_algebra/102.json",
+      "test/intermediate_algebra/515.json",
+      "test/prealgebra/1558.json",
+      "test/prealgebra/1297.json",
+      "test/algebra/170.json",
+      "test/prealgebra/1908.json",
+      "test/number_theory/255.json",
+      "test/number_theory/533.json",
+      "test/geometry/1140.json",
+      "test/algebra/2517.json",
+      "test/number_theory/427.json",
+      "test/intermediate_algebra/1898.json",
+      "test/number_theory/357.json",
+      "test/precalculus/1199.json",
+      "test/precalculus/1146.json",
+      "test/algebra/1553.json",
+      "test/prealgebra/1686.json"
     ]
   },
   "changes": [
@@ -1362,6 +1379,42 @@
         "math": [
           154,
           156
+        ]
+      }
+    },
+    {
+      "at": "2026-12-30T05:01:43-08:00",
+      "current": "math",
+      "projected_seconds": 5257,
+      "available_seconds": 6617,
+      "counts": {
+        "math": [
+          156,
+          165
+        ]
+      }
+    },
+    {
+      "at": "2026-12-30T06:10:02-08:00",
+      "current": "math",
+      "projected_seconds": 1303,
+      "available_seconds": 2517,
+      "counts": {
+        "math": [
+          165,
+          171
+        ]
+      }
+    },
+    {
+      "at": "2026-12-30T06:32:12-08:00",
+      "current": "math",
+      "projected_seconds": 185,
+      "available_seconds": 1187,
+      "counts": {
+        "math": [
+          171,
+          173
         ]
       }
     }
