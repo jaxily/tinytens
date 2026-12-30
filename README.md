@@ -17,6 +17,10 @@
 
 ---
 
+## Key highlights
+
+**[Read the key highlights →](docs/HIGHLIGHTS.md)**: Qwen3.8-27B's DeltaNet update moved onto the Tensix compute engine and became about **90× faster** (426.45 → 4.70 ms per token), raising full-model decode from **1.81 to 6.07–6.40 tok/s**. The same page covers how a real 70B model fits and runs on one P150a, including exact speculative decoding at **24.97 tok/s**.
+
 ## Live Status & Key Results
 
 _Updated December 29, 2026. Full tables, methodology and samples are in [`docs/RESULTS.md`](docs/RESULTS.md)._

@@ -1,0 +1,13 @@
+{
+  "description": "Separate comparison of fixed and adaptive draft lengths for Llama-3.3-70B r5_cal with a Llama-3.1-8B r5_cal draft on card 0, December 29, 2026. Fixed three-token drafting was retained.",
+  "suite_tok_s": {
+    "fixed_k3": 25.21,
+    "cost": 25.22,
+    "reactive": 25.18,
+    "aggressive": 22.85,
+    "fixed_k2": 22.17,
+    "fixed_k3_repeat": 25.21,
+    "cost_repeat": 25.24
+  },
+  "all_four_prompts_match_m1": true
+}
