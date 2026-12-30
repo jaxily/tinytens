@@ -26,6 +26,7 @@ _Updated December 29, 2026. Full tables, methodology and samples are in [`docs/R
 | **Real Llama-3.3-70B on one P150a** | **14.76 tok/s** (67.77 ms/token mean, 64.94 ms median) with real `r5_cal` weights in 27.72 GiB, up from 12.73 tok/s with bit-identical logits; 64/64 checked next tokens match CPU |
 | **Decode kernel bandwidth** | Independent DRAM streaming lifts the 70B body matmuls from 419 to **497 GB/s** of 512 GB/s |
 | **Real Llama-3.3-70B on card 1** | **12.71 tok/s** with the earlier kernel (78.67 ms/token) with the same real weights, generating the same 256 tokens as card 0 |
+| **Real 80-layer `r6_70b` (3.56 bpw) on card 0** | **13.20 tok/s** (69.34 ms median, 69.61 ms trace, **501 GB/s** `gate+up`) in **29.79 GiB**; WikiText PPL **10.22** (CPU 10.31 vs BF16 6.73), held-out PPL **19.80**, KL vs BF16 **0.375** (-30%), **82.7%** top-1 agreement vs BF16, **64/64** CPU next-token match, 0 thermal trips |
 | **Real 70B quality** | WikiText perplexity **12.13**, held-out perplexity **21.52**; correct math, Fibonacci code and JSON samples |
 | **Best recipe** | `r5_cal` at **3.30 bpw**, 30.47 GB for Llama-3.3-70B with a BFP8 head |
 | **8B quality** | WikiText perplexity **17.53** (was 18.14 in Round 4; BFP4 is 10.28), **70.9%** top-1 match with BF16 |

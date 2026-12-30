@@ -4,6 +4,7 @@ Measured December 28–29, 2026 on a Blackhole P150a (firmware 19.15.0, tt-kmd 2
 
 ## Summary
 
+- **Real 80-layer `r6_70b` (3.56 bpw) on card 0:** WikiText perplexity dropped from 12.13 to **10.22** on card 0 (CPU streaming eval: **10.31** vs `r5_cal` 12.33 and BF16 **6.73**), held-out perplexity dropped from 21.52 to **19.80**, KL vs BF16 dropped 30% (0.535 → **0.375**), and top-1 agreement vs BF16 rose from 77.7% to **82.7%**. Runs on card 0 at **13.20 tok/s** mean (69.34 ms median, 69.61 ms on-card trace, **501 GB/s** on `gate+up`, **498 GB/s** on `down`) in **29.79 GiB** of 31.58 GiB DRAM, matching the CPU reference on **64/64** checked next tokens (PCC > 0.99919) with zero thermal trips.
 - **Faster decode kernel:** dropping the round-robin DRAM read handoff and parallelizing the attention gather raised real Llama-3.3-70B decode on card 0 from 12.73 to **14.76 tok/s** (median 64.94 ms/token, 64.33 ms on-card trace) with bit-identical logits and no repack. 8B `r5_cal` rose from 87.9 to **93.3 tok/s** (median 9.21 ms/token).
 - **Real Llama-3.3-70B-Instruct on one P150a:** all 80 layers were packed with `r5_cal` at 3.30 bpw (30.47 GB with BFP8 embeddings and lm_head). On card 0 the real model generates text at **12.73 tok/s** (78.55 ms/token) in **27.72 GiB** and matches the CPU reference on 64 of 64 checked next tokens. It scores **12.13** WikiText perplexity and **21.52** held-out perplexity, and its samples answer the math, code and JSON prompts correctly.
 - **Best ~3 bpw recipe: `r5_cal`.** It uses 3.30 bits per weight on a Llama-3.3-70B body, or 30.47 GB with BFP8 embeddings and lm_head. Compared with `r4_down`, WikiText perplexity fell from 18.14 to **17.53**, KL against BF16 from 0.656 to **0.626**, and top-1 agreement rose from 68.3% to **70.9%**. On 2,048 held-out tokens, perplexity fell from 41.05 to **38.00** and KL from 0.704 to **0.613**.
@@ -877,7 +878,29 @@ Both new runs shared the host with a background 70B packing job, which added occ
 
 The target is 3.56 bpw rather than exactly 3.50, which would have used about 29.3 GiB. A synthetic 80-layer decoder in this exact layout fit on card 0 in **29.79 GiB** of 31.58 GiB, leaving 1.79 GiB free, and ran at 12.77 tok/s (78.32 ms/token).
 
-`pack_70b_stream.py --eval-text` carries the evaluation sets through the same streaming pass: the original BF16 layers, the newly packed layers and any earlier pack named by `--compare`. At the end it writes BF16 perplexity and the KL divergence of each compressed stream to `eval.json`. A 2-layer run of this path carried all three streams, and the packed layers matched their CPU reference on card 0 with PCC of at least 0.999990. The full 80-layer `r6_70b` pack and BF16 baseline have not been run yet.
+`pack_70b_stream.py --eval-text` carries the evaluation sets through the same streaming pass: the original BF16 layers, the newly packed layers and any earlier pack named by `--compare`. At the end it writes BF16 perplexity and the KL divergence of each compressed stream to `eval.json`. A 2-layer run of this path carried all three streams, and the packed layers matched their CPU reference on card 0 with PCC of at least 0.999990. The full 80-layer `r6_70b` pack and BF16 baseline have now completed and been verified on card 0:
+
+### Real 80-layer `r6_70b` (3.56 bpw) vs `r5_cal` (3.30 bpw) and BF16
+
+| Metric | BF16 (CPU stream) | `r5_cal` (3.30 bpw) | `r6_70b` (3.56 bpw) |
+| :--- | :---: | :---: | :---: |
+| **WikiText PPL (512 tok, CPU stream)** | 6.73 | 12.33 | **10.31** |
+| **WikiText PPL (512 tok, Card 0)** | — | 12.13 | **10.22** |
+| **Held-out PPL (2,048 tok, CPU stream)** | 16.83 | 21.59 | **19.88** |
+| **Held-out PPL (2,048 tok, Card 0)** | — | 21.52 | **19.80** |
+| **KL vs BF16 (WikiText / held-out)** | 0 / 0 | 0.535 / 0.348 | **0.375 / 0.273** |
+| **Top-1 agreement vs BF16 (WikiText / held-out)** | 100% / 100% | 77.7% / 75.3% | **82.7% / 77.6%** |
+| **Card 0 decode speed (mean / median / trace)** | — | **14.76 tok/s** (64.94 / 64.33 ms) | **13.20 tok/s** (69.34 / 69.61 ms) |
+| **Card 0 matmul bandwidth (`gu` / `down`)** | — | 500.2 / 495.4 GB/s | **501.0 / 498.5 GB/s** |
+| **Card 0 DRAM used (of 31.58 GiB)** | — | 27.71 GiB | **29.79 GiB** |
+| **CPU next-token match (4 × 16 tokens)** | — | 64/64 | **64/64** (min PCC 0.99919) |
+| **Thermal trips** | — | 0 | **0** |
+
+#### `r6_70b` Card 0 64-token samples
+- **factual:** *"The capital of Australia is Canberra. Canberra was chosen as the capital of Australia in 1913, after a long process of selection that began in 1901, when Australia became a federation. At the time of federation, the two largest cities in Australia, Sydney and Melbourne, were both vying to be the capital"*
+- **math:** *"To find out how much change Maya gets, we need to follow these steps: 1. Calculate the total cost of the pens: 7 pens × $3 per pen = $21 2. Subtract the total cost from the amount Maya paid: $50 (amount paid) - $21 (total cost"*
+- **code:** clean iterative Python `fibonacci(n)` with docstring.
+- **json:** `{"name": "Alice", "age": 34, "city": "Lisbon"}`.
 
 ## DeepSeek-R1-Distill-Llama-70B streaming pack test (2 layers)
 
