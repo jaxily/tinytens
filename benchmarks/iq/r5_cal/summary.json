@@ -62,50 +62,94 @@
     "decode_tokens_per_second": 15.132302015866342
   },
   "mmlu_pro": {
-    "n": 3,
-    "correct": 2,
-    "accuracy": 0.6666666666666666,
+    "n": 255,
+    "correct": 148,
+    "accuracy": 0.5803921568627451,
     "wilson95": [
-      0.2076596008020477,
-      0.9385080552796037
+      0.5190679460422971,
+      0.6393301721988836
     ],
-    "planned": 253,
+    "planned": 255,
     "initial": 300,
-    "complete": false,
-    "truncated": 0,
-    "seconds": 122.44810379299452,
-    "output_tokens": 1091,
-    "decode_tokens_per_second": 14.509173541511974,
+    "complete": true,
+    "truncated": 13,
+    "seconds": 11980.388069701861,
+    "output_tokens": 113500,
+    "decode_tokens_per_second": 14.547483113661231,
     "categories": {
+      "biology": [
+        16,
+        18
+      ],
+      "business": [
+        10,
+        18
+      ],
+      "chemistry": [
+        9,
+        18
+      ],
+      "computer science": [
+        12,
+        18
+      ],
+      "economics": [
+        15,
+        18
+      ],
       "engineering": [
-        0,
-        1
+        4,
+        19
+      ],
+      "health": [
+        12,
+        18
+      ],
+      "history": [
+        10,
+        18
+      ],
+      "law": [
+        4,
+        18
       ],
       "math": [
-        1,
-        1
+        11,
+        19
+      ],
+      "other": [
+        10,
+        18
+      ],
+      "philosophy": [
+        11,
+        18
       ],
       "physics": [
-        1,
-        1
+        9,
+        19
+      ],
+      "psychology": [
+        15,
+        18
       ]
     },
-    "macro_accuracy": 0.6666666666666666
+    "macro_accuracy": 0.5822890559732665
   },
   "math": {
-    "n": 0,
-    "correct": 0,
-    "accuracy": null,
+    "n": 7,
+    "correct": 5,
+    "accuracy": 0.7142857142857143,
     "wilson95": [
-      null,
-      null
+      0.35893445183261935,
+      0.9177810759959433
     ],
-    "planned": 175,
+    "planned": 156,
     "initial": 200,
     "complete": false,
     "truncated": 0,
-    "seconds": 0,
-    "output_tokens": 0,
-    "decode_tokens_per_second": null
+    "seconds": 282.08899545200984,
+    "output_tokens": 3409,
+    "decode_tokens_per_second": 14.79527020547413
   }
 }

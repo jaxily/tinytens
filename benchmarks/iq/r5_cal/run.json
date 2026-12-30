@@ -195,7 +195,7 @@
   ],
   "deepseek_notified": true,
   "status": "running",
-  "updated_at": "2026-12-30T01:05:29-08:00",
-  "current_benchmark": "mmlu_pro",
+  "updated_at": "2026-12-30T04:28:57-08:00",
+  "current_benchmark": "math",
   "deepseek_detected_at": "2026-12-29T22:14:16-08:00"
 }

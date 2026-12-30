@@ -1,6 +1,6 @@
 # Standard benchmarks: Llama-3.3-70B-Instruct on TinyTens
 
-Real 80-layer **r5_cal (3.30 bpw)** model on **Tenstorrent P150a Card 1**. Status at this checkpoint: **running**; updated 2026-12-30T01:05:29-08:00 (Pacific time). Incomplete rows are interim results.
+Real 80-layer **r5_cal (3.30 bpw)** model on **Tenstorrent P150a Card 1**. Status at this checkpoint: **running**; updated 2026-12-30T04:28:57-08:00 (Pacific time). Incomplete rows are interim results.
 
 Reference scores were verified against [Meta's Llama-3.3-70B-Instruct model card on Hugging Face](https://huggingface.co/meta-llama/Llama-3.3-70B-Instruct). Meta does not list GSM8K in its English benchmark table.
 
@@ -11,8 +11,8 @@ Reference scores were verified against [Meta's Llama-3.3-70B-Instruct model card
 | HumanEval | 164/164 | 127 | 77.4% | 70.5–83.2% | 88.4% | 0 | 14.48 |
 | IFEval | 205/205 | 173 | 84.4% | 78.8–88.7% | 92.1% | 10 | 14.80 |
 | GSM8K | 248/248 | 225 | 90.7% | 86.5–93.7% | Not listed | 1 | 15.13 |
-| MMLU-Pro (incomplete) | 3/253 | 2 | 66.7% | 20.8–93.9% | 68.9% | 0 | 14.51 |
-| MATH-500 (not started) | 0/175 | — | — | — | 77.0% | 0 | — |
+| MMLU-Pro | 255/255 | 148 | 58.0% | 51.9–63.9% | 68.9% | 13 | 14.55 |
+| MATH-500 (incomplete) | 7/156 | 5 | 71.4% | 35.9–91.8% | 77.0% | 0 | 14.80 |
 
 ![Local benchmark scores compared with Meta BF16](../../../../assets/chart-iq-r5cal.png)
 
@@ -24,12 +24,12 @@ Subsets differ from initial sizes following throughput-based scheduling:
 
 - IFEval: 250 → 205.
 - GSM8K: 300 → 248.
-- MMLU-Pro: 300 → 253.
-- MATH-500: 200 → 175.
+- MMLU-Pro: 300 → 255.
+- MATH-500: 200 → 156.
 
 The full history is in [r5_cal/plan.json](plan.json).
 
-Total answer time so far: 4.60 hours, excluding loading. Every answer is saved immediately; restarting skips saved answers.
+Total answer time so far: 7.97 hours, excluding loading. Every answer is saved immediately; restarting skips saved answers.
 
 - Session 1: 2026-12-29T20:02:58-08:00 to 2026-12-29T20:06:32-08:00; loading 141.5 s; device memory 28.26 GiB; peak host RSS 3.39 GiB; thermal trips 0 → 0.
 - Session 2: 2026-12-29T20:09:40-08:00 to 2026-12-29T22:14:16-08:00; loading 830.6 s; device memory 28.26 GiB; peak host RSS 3.18 GiB; thermal trips 0 → 0.
@@ -51,13 +51,24 @@ DeepSeek-R1-Distill-Llama-70B packing completed; detected at 2026-12-29T22:14:16
 
 ## MMLU-Pro details
 
-Macro-average across evaluated categories: **66.7%**.
+Macro-average across evaluated categories: **58.2%**.
 
 | Category | Correct | Total |
 |---|---:|---:|
-| engineering | 0 | 1 |
-| math | 1 | 1 |
-| physics | 1 | 1 |
+| biology | 16 | 18 |
+| business | 10 | 18 |
+| chemistry | 9 | 18 |
+| computer science | 12 | 18 |
+| economics | 15 | 18 |
+| engineering | 4 | 19 |
+| health | 12 | 18 |
+| history | 10 | 18 |
+| law | 4 | 18 |
+| math | 11 | 19 |
+| other | 10 | 18 |
+| philosophy | 11 | 18 |
+| physics | 9 | 19 |
+| psychology | 15 | 18 |
 
 ## Methodology
 
