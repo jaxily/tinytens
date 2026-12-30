@@ -1,0 +1,42 @@
+{
+ "packed": "ds70_real",
+ "tokens": 16,
+ "agreement": {
+  "factual": {
+   "top1": 1.0,
+   "matched": 16,
+   "total": 16,
+   "pcc": 0.9991086989914273,
+   "first_pcc": 0.9996843115138855,
+   "first_match": true
+  },
+  "math": {
+   "top1": 1.0,
+   "matched": 16,
+   "total": 16,
+   "pcc": 0.9992258281171906,
+   "first_pcc": 0.9979350095424396,
+   "first_match": true
+  },
+  "code": {
+   "top1": 1.0,
+   "matched": 16,
+   "total": 16,
+   "pcc": 0.9990634833088222,
+   "first_pcc": 0.9998384064687926,
+   "first_match": true
+  },
+  "json": {
+   "top1": 1.0,
+   "matched": 16,
+   "total": 16,
+   "pcc": 0.9992293138980347,
+   "first_pcc": 0.9998007955946148,
+   "first_match": true
+  }
+ },
+ "matched": 64,
+ "total": 64,
+ "peak_rss_gib": 4.381805419921875,
+ "seconds": 438.393346786499
+}

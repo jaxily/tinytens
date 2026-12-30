@@ -4,6 +4,7 @@ Measured December 28–29, 2026 on a Blackhole P150a (firmware 19.15.0, tt-kmd 2
 
 ## Summary
 
+- **DeepSeek-R1-Distill-Llama-70B (`r5_cal`, 3.30 bpw) on card 0:** all 80 layers packed and run on card 0 at **15.58 tok/s** with the whole-token trace (64.17 ms/token mean, 64.16 ms median) and **15.50 tok/s** with the per-token trace (64.53 ms mean, 64.42 ms median), in **27.71 GiB** of 31.58 GiB DRAM (29.67 GiB with the whole-token trace). It matches the CPU reference from the same packed weights on **64/64** checked next tokens (minimum PCC 0.99906), with zero thermal trips. WikiText perplexity is **16.66** (512 tokens) and held-out perplexity **34.59** (2,048 tokens); these use DeepSeek's tokenizer, so they are not directly comparable with the Llama-3.3-70B rows.
 - **Whole-token trace and optimized speculative decoding:** storing the embedding table on card 0 and keeping embedding lookup, RoPE inputs, the 80 layers, on-device argmax and state updates in one trace raised single-token 70B `r5_cal` decode from 14.76 to **15.58 tok/s** (67.77 → **64.18 ms** mean). Optimized speculative decoding reaches **24.97 tok/s** (up to **29.90 tok/s** on JSON), with the 70B `M=4` verify trace reduced from 105.11 to **87.26 ms**. Both produce **256/256** tokens identical to the baseline.
 
 - **Speculative decoding (real 70B `r5_cal` `M=4` + 8B `r5_cal` draft on one P150a):** both models fit simultaneously on card 0 in **31.01 / 31.71 GiB** DRAM and lift real Llama-3.3-70B decode past the 512 GB/s single-token bandwidth ceiling (~15.5 tok/s) from 14.76 to **20.80 tok/s** suite mean (**70.9%** acceptance rate, **3.08** tokens/verify step, up to **24.90 tok/s** on JSON and **22.27 tok/s** on math; **17.32 tok/s** on WikiText continuation) with **256/256 (100%) bit-identical** greedy output vs non-speculative 70B, zero weight repack, and zero thermal trips.
@@ -966,7 +967,41 @@ The target is 3.56 bpw rather than exactly 3.50, which would have used about 29.
 
 `deepseek-ai/DeepSeek-R1-Distill-Llama-70B` is ungated and uses the same Llama geometry and RoPE scaling as Llama-3.3-70B, stored in 17 shards of up to 10.5 GB. Its tokenizer is declared as `LlamaTokenizerFast`, which transformers 5.16 rebuilds into a tokenizer that drops spaces, so the loader now falls back to the model's own `tokenizer.json`. Prompts for this model use its chat template, which opens the reply with `<think>`.
 
-The first two real layers were packed with `r5_cal` at 3.30 bpw using 8 calibration windows, in about 45 s per layer and 9.4 GiB peak host RAM. All 8 fused matrices ran on card 1 with PCC of at least 0.999992 against the CPU reference. Full 80-layer packing and generation have not been run yet.
+The first two real layers were packed with `r5_cal` at 3.30 bpw using 8 calibration windows, in about 45 s per layer and 9.4 GiB peak host RAM. All 8 fused matrices ran on card 1 with PCC of at least 0.999992 against the CPU reference. The full 80-layer pack (`weights/ds70_real`, `r5_cal`, 3.30 bpw, 64 calibration windows) finished at 10:14 PM PT on December 29, 2026, and was benchmarked on card 0.
+
+### Real 80-layer DeepSeek-R1-Distill-Llama-70B (`r5_cal`, 3.30 bpw) on card 0
+
+| Metric | DeepSeek-R1-Distill-Llama-70B `r5_cal` |
+| :--- | :---: |
+| **CPU next-token match (4 × 16 tokens)** | **64/64** (min PCC 0.99906) |
+| **Decode speed, whole-token trace (mean / median)** | **15.58 tok/s** (64.17 / 64.16 ms) |
+| **Decode speed, per-token trace (mean / median)** | **15.50 tok/s** (64.53 / 64.42 ms) |
+| **On-card trace** | 64.21 ms |
+| **Matmul bandwidth (`gu` / `down`)** | 500.8 / 496.5 GB/s |
+| **DRAM used (of 31.58 GiB)** | **27.71 GiB** (29.67 GiB with whole-token trace) |
+| **WikiText PPL (512 tok, card 0)** | 16.66 |
+| **Held-out PPL (2,048 tok, card 0)** | 34.59 |
+| **Layer-0 matmul checks** | min PCC 0.999992 |
+| **Thermal trips** | 0 |
+
+Prompts used DeepSeek's own chat template, which opens the reply with `<think>`, so the 64-token samples are the start of the reasoning trace:
+
+- **factual:** *"Okay, so I need to figure out the capital of Australia and why it was chosen. I remember that Australia has states, and each state has its own capital. ..."*
+- **math:** *"Okay, so Maya is buying pens from a shop. Each pen costs $3, and she's buying 7 of them. She pays with a $50 bill, ..."*
+- **code:** *"Okay, I need to write a Python function that returns the n-th Fibonacci number using an iterative approach. ..."*
+- **json:** *"Okay, so I've got this query where the user wants me to extract name, age, and city as JSON ..."*
+
+The whole-token trace produced token-identical samples to the per-token trace on all four prompts. Raw outputs: [benchmarks/deepseek-r1-70b/](../benchmarks/deepseek-r1-70b/) (`ds70_card0_eval.json` card run with perplexity, `ds70_card0.json` per-token trace with saved logits, `ds70_card0_whole.json` whole-token trace, `ds70_cpu.json` CPU reference comparison).
+
+```bash
+TT_VISIBLE_DEVICES=0 python probes/decode_llama_card.py --packed weights/ds70_real --recipe r5_cal --tokens 64 --max-len 256 --chunk 8 \
+  --eval-text data/wiki_test.txt --held-text data/held5.txt --out out/ds70_card0_eval.json
+TT_VISIBLE_DEVICES=0 python probes/decode_llama_card.py --packed weights/ds70_real --recipe r5_cal --tokens 64 --max-len 256 --chunk 8 \
+  --save-logits out/ds70_logits.pt --out out/ds70_card0.json
+python probes/check_packed_cpu.py --packed weights/ds70_real --logits out/ds70_logits.pt --tokens 16 --out out/ds70_cpu.json
+```
+
+The perplexity run ends with the KV position at the end of the 256-token cache, so the optional timing breakdown that follows it fails with an index error; the samples, speed and perplexity are written before that point, and the speed and breakdown above come from the separate logits run.
 
 ## 64-token generations
 
