@@ -55,6 +55,8 @@ Projected tok/s figures cover the linear weight matmuls only; the end-to-end dec
 
 **Local vs. cloud pilot:** [Card 1 70B r5_cal (3.30 bpw): 2/5](benchmarks/local-vs-cloud/results/tinytens-70b-r5cal-pilot/RESULTS.md) · [Card 1 70B r6_70b (3.56 bpw): 2/5](benchmarks/local-vs-cloud/results/tinytens-70b-r6-pilot/RESULTS.md) compared with GPT-6.2 Sol Medium: 5/5; see the [bakeoff scorecard](docs/LOCAL_VS_CLOUD_BAKEOFF.md#standalone-pilot-scorecard-2026-12-29). <!-- local-vs-cloud-pilot-link -->
 
+**Standard benchmarks:** [70B HumanEval, IFEval, GSM8K, MMLU-Pro and MATH-500 results](benchmarks/iq/RESULTS.md), compared with Meta's published Llama-3.3-70B-Instruct scores. <!-- iq-benchmark-link -->
+
 ## Why TinyTens?
 
 A single Tenstorrent Blackhole P150a ships with **32 GB of GDDR6** (512 GB/s). Standard `BFP8` holds a 70B model across multiple cards, while sub-1-bit binary factorization methods (such as LittleBit or NanoQuant) require custom bitwise unpacking and still degrade heavily at 70B scale.
