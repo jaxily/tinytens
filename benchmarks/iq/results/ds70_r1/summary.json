@@ -1,19 +1,19 @@
 {
   "humaneval": {
-    "n": 5,
-    "correct": 4,
-    "accuracy": 0.8,
+    "n": 25,
+    "correct": 19,
+    "accuracy": 0.76,
     "wilson95": [
-      0.37553462976252533,
-      0.9637758913675698
+      0.5657031664457093,
+      0.8850368630659855
     ],
-    "planned": 51,
+    "planned": 25,
     "initial": 164,
-    "complete": false,
-    "truncated": 1,
-    "seconds": 947.0807569209719,
-    "output_tokens": 11568,
-    "decode_tokens_per_second": 12.872575362425168
+    "complete": true,
+    "truncated": 5,
+    "seconds": 5258.069967941963,
+    "output_tokens": 63880,
+    "decode_tokens_per_second": 12.689471335633481
   },
   "ifeval": {
     "n": 0,

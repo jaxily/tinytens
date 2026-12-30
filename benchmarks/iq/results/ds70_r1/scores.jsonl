@@ -194,3 +194,23 @@
 {"benchmark": "humaneval", "id": "HumanEval/2", "correct": true, "error": null}
 {"benchmark": "humaneval", "id": "HumanEval/3", "correct": true, "error": null}
 {"benchmark": "humaneval", "id": "HumanEval/4", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/5", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/6", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/7", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/8", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/9", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/10", "correct": false, "error": "SyntaxError: unterminated string literal (detected at line 20)"}
+{"benchmark": "humaneval", "id": "HumanEval/11", "correct": false, "error": "SyntaxError: invalid decimal literal"}
+{"benchmark": "humaneval", "id": "HumanEval/12", "correct": false, "error": "SyntaxError: unterminated string literal (detected at line 18)"}
+{"benchmark": "humaneval", "id": "HumanEval/13", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/14", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/15", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/16", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/17", "correct": false, "error": "KeyError: ''"}
+{"benchmark": "humaneval", "id": "HumanEval/18", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/19", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/20", "correct": false, "error": "SyntaxError: unterminated string literal (detected at line 16)"}
+{"benchmark": "humaneval", "id": "HumanEval/21", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/22", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/23", "correct": true, "error": null}
+{"benchmark": "humaneval", "id": "HumanEval/24", "correct": true, "error": null}
