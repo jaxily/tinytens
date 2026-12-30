@@ -23,8 +23,9 @@ _Updated December 29, 2026. Full tables, methodology and samples are in [`docs/R
 
 | Area | Result |
 | :--- | :--- |
-| **Real Llama-3.3-70B on one P150a** | **12.73 tok/s** (78.55 ms/token) with real `r5_cal` weights in 27.72 GiB; 64/64 checked next tokens match CPU |
-| **Real Llama-3.3-70B on card 1** | **12.71 tok/s** (78.67 ms/token) with the same real weights, generating the same 256 tokens as card 0 |
+| **Real Llama-3.3-70B on one P150a** | **14.76 tok/s** (67.77 ms/token mean, 64.94 ms median) with real `r5_cal` weights in 27.72 GiB, up from 12.73 tok/s with bit-identical logits; 64/64 checked next tokens match CPU |
+| **Decode kernel bandwidth** | Independent DRAM streaming lifts the 70B body matmuls from 419 to **497 GB/s** of 512 GB/s |
+| **Real Llama-3.3-70B on card 1** | **12.71 tok/s** with the earlier kernel (78.67 ms/token) with the same real weights, generating the same 256 tokens as card 0 |
 | **Real 70B quality** | WikiText perplexity **12.13**, held-out perplexity **21.52**; correct math, Fibonacci code and JSON samples |
 | **Best recipe** | `r5_cal` at **3.30 bpw**, 30.47 GB for Llama-3.3-70B with a BFP8 head |
 | **8B quality** | WikiText perplexity **17.53** (was 18.14 in Round 4; BFP4 is 10.28), **70.9%** top-1 match with BF16 |
@@ -32,7 +33,7 @@ _Updated December 29, 2026. Full tables, methodology and samples are in [`docs/R
 | **BFP8 head + embeddings** | Perplexity change of 0.015 or less |
 | **Kernel accuracy** | FP32 accumulation cuts `down_proj` error from 10.1% to **0.57%** at no latency cost |
 | **32-layer 8B on card 0** | **6.99 ms** per pass, **143 tok/s** projected, 3.88× default `ttnn.matmul` BFP8 |
-| **End-to-end 8B decode on card 0** | **87.9 tok/s** (11.37 ms/token) with the fused decoder and `r5_cal` in 3.29 GiB, 252/256 next tokens match CPU; `r4_down` 86.9 tok/s and `bfp4` 77.0 tok/s |
+| **End-to-end 8B decode on card 0** | **93.3 tok/s** (10.71 ms/token mean, 9.21 ms median) with the fused decoder and `r5_cal` in 3.29 GiB, up from 87.9 tok/s with the same tokens; 252/256 next tokens match CPU. Earlier kernel: `r4_down` 86.9 tok/s and `bfp4` 77.0 tok/s |
 | **Synthetic 80-layer 70B layout on one P150a** | **29.31 GiB** used with BFP8 head and 4k KV cache, no OOM; **66.1 ms** per pass, **15.1 tok/s** projected |
 | **Synthetic end-to-end 70B decode on card 0** | 12.7 tok/s (78.9 ms/token) for the full fused 80-layer decoder with synthetic weights in 27.72 GiB, no OOM |
 | **Synthetic `r6_70b` fit on card 0** | 3.56 bpw layout with extra budget on layers 50–70 fits in **29.79 GiB** of 31.58 GiB and runs at 12.77 tok/s |

@@ -4,6 +4,7 @@ Measured December 28–29, 2026 on a Blackhole P150a (firmware 19.15.0, tt-kmd 2
 
 ## Summary
 
+- **Faster decode kernel:** dropping the round-robin DRAM read handoff and parallelizing the attention gather raised real Llama-3.3-70B decode on card 0 from 12.73 to **14.76 tok/s** (median 64.94 ms/token, 64.33 ms on-card trace) with bit-identical logits and no repack. 8B `r5_cal` rose from 87.9 to **93.3 tok/s** (median 9.21 ms/token).
 - **Real Llama-3.3-70B-Instruct on one P150a:** all 80 layers were packed with `r5_cal` at 3.30 bpw (30.47 GB with BFP8 embeddings and lm_head). On card 0 the real model generates text at **12.73 tok/s** (78.55 ms/token) in **27.72 GiB** and matches the CPU reference on 64 of 64 checked next tokens. It scores **12.13** WikiText perplexity and **21.52** held-out perplexity, and its samples answer the math, code and JSON prompts correctly.
 - **Best ~3 bpw recipe: `r5_cal`.** It uses 3.30 bits per weight on a Llama-3.3-70B body, or 30.47 GB with BFP8 embeddings and lm_head. Compared with `r4_down`, WikiText perplexity fell from 18.14 to **17.53**, KL against BF16 from 0.656 to **0.626**, and top-1 agreement rose from 68.3% to **70.9%**. On 2,048 held-out tokens, perplexity fell from 41.05 to **38.00** and KL from 0.704 to **0.613**.
 - **Quality is still short of the target.** The goal is perplexity below 15. BFP4 is at 10.28 with 87.6% agreement. `r5_cal` now names Canberra in the factual sample, but its explanation is inaccurate and its code and JSON samples are weaker than `r4_down`'s.
@@ -771,6 +772,105 @@ The same packed `r5_cal` Llama-3.3-70B-Instruct model was loaded on card 1, whic
 
 Layer-0 matmuls on card 1 matched the unpacked reference with PCC of at least 0.999992. Neither card reported a thermal trip.
 
+## Faster decode kernel: independent DRAM streaming
+
+The fused decode kernel inherited the stock round-robin handoff: the four cores that share a DRAM bank took turns issuing reads, three subblocks at a time, passing a semaphore around the ring. On the mixed BFP4/BFP2 MLP matrices that handoff left about a fifth of the DRAM bandwidth unused. Each core now streams on its own. `--ring` restores the old schedule.
+
+Two smaller changes went in with it. The attention output is now gathered into `o_proj` by all 32 cores in parallel instead of by one root core issuing 512 small reads. Per-core bank placement moved from compile-time to runtime arguments, so each geometry compiles once instead of once per core. The packed weights are unchanged.
+
+### Bandwidth per projection group
+
+Effective bandwidth is packed weight bytes divided by traced matmul time. The two-layer columns use layers 0 and 40 (two chunks for `lm_head`) at 4 cores per bank and `subblock_k` 64; short traces carry more fixed overhead, so the full-model column is the better absolute figure.
+
+| Group | Shape | GB per token | Ring, 2 layers (GB/s) | Independent, 2 layers (GB/s) | Full model ms | Full model GB/s |
+|---|---|---:|---:|---:|---:|---:|
+| qkv | 8192 × 10240 | 3.77 | 464 | 443 | 7.74 | **488** |
+| o | 8192 × 8192 | 3.02 | 459 | 461 | 6.25 | **483** |
+| gate + up | 8192 × 57344 | 14.02 | 401 | 495 | 28.02 | **500** |
+| down | 28672 × 8192 | 7.43 | 412 | 489 | 14.99 | **495** |
+| lm_head | 8192 × 32768 × 4 | 1.14 | 503 | 502 | 2.37 | **481** |
+
+All 80 layers of body matmuls now take 56.76 ms, or 497 GB/s, against 67.43 ms and 419 GB/s before. The theoretical floor at 512 GB/s is 55.1 ms. qkv, o and lm_head were already close to the bandwidth limit. The attention overhead came from the serial gather into `o_proj`, which cost about 26 µs per layer and now costs under 1 µs.
+
+### What else was tried
+
+Geometry sweep with the original ring schedule, GB/s over layers 0, 20, 40 and 60:
+
+| Cores per bank | subblock_k | qkv | o | gate + up | down |
+|---:|---:|---:|---:|---:|---:|
+| 4 | 64 | 458 | 433 | 393 | 401 |
+| 2 | 64 | 444 | 437 | 341 | 342 |
+| 8 | 64 | 368 | 366 | 363 | 379 |
+| 4 | 16 | 328 | 321 | 246 | 255 |
+| 4 | 32 | 428 | 413 | 328 | 353 |
+| 4 | 128 | 451 | 393 | 434 | 454 |
+| 8 | 128 | 361 | 324 | 412 | 398 |
+
+The card exposes an 11 × 10 compute grid, and each bank's columns must divide evenly, so 6, 12 and 14 cores per bank were not usable. 5 and 10 on qkv and 7 on gate + up were no faster. Split-K by 2 on down was no faster and changed the output; split-K by 7 did not finish and was abandoned.
+
+Read schedule on gate + up, layers 0 and 40:
+
+| Schedule | µs per layer | GB/s |
+|---|---:|---:|
+| sbk 64, 3 buffers, ring of 3 (original) | 454.8 | 390 |
+| sbk 128, 3 buffers, ring of 3 | 406.0 | 437 |
+| sbk 128, 2 buffers, ring of 2 | 590.1 | 300 |
+| sbk 128, 4 buffers, ring of 4 | 372.4 | 476 |
+| sbk 128, 3 buffers, ring of 1 | 362.9 | 489 |
+| sbk 128, 3 buffers, ring of 6 | 691.7 | 256 |
+| sbk 64, 6 buffers, 3 extra in flight, ring of 3 | 362.3 | 489 |
+| sbk 64, 3 buffers, no ring | 360.3 | 492 |
+
+`subblock_k` 256 gave wrong results (PCC 0.991), so 128 is the practical limit. Without the ring, `subblock_k` 32 or 128, four buffers, extra blocks in flight, other core counts, smaller read packets and rotated virtual channels gave no consistent gain. Skipping the per-matrix metadata fetch and its cache invalidation saved nothing measurable, and the output scatter on gate + up and down adds about 1 µs.
+
+| Math fidelity (FP32 accumulation, no ring) | gate + up µs | PCC | down µs | PCC |
+|---|---:|---:|---:|---:|
+| LoFi | 358.4 | 0.999993 | 192.9 | 0.999993 |
+| HiFi2 | 361.1 | 0.999993 | 193.4 | 0.999993 |
+| HiFi4 | 358.3 | 0.999993 | 197.4 | 0.999993 |
+
+Fidelity made no difference to speed or output. Turning off FP32 accumulation was no faster and dropped PCC to 0.9994.
+
+### Real Llama-3.3-70B end to end
+
+Same packed `r5_cal` weights on card 0, four prompts × 64 tokens.
+
+| Measurement | Before | After |
+|---|---:|---:|
+| End-to-end tok/s (mean) | 12.73 | **14.76** |
+| Mean ms/token | 78.55 | **67.77** |
+| Median ms/token | 78.42 | **64.94** |
+| Whole token trace on card 0 | 78.18 ms | **64.33 ms** |
+| DRAM | 27.72 GiB | 27.71 GiB |
+
+| Component | Before (ms) | After (ms) |
+|---|---:|---:|
+| gate + up matmul | 35.31 | 28.05 |
+| down_proj matmul | 17.88 | 15.09 |
+| RoPE, KV, attention + o_proj | 11.89 | 9.10 |
+| q/k/v matmul | 7.82 | 7.86 |
+| Final norm + lm_head | 2.34 | 2.35 |
+| Residual add + RMSNorm | 1.79 | 1.88 |
+| SiLU × up | 0.44 | 0.50 |
+
+All 256 generated tokens and every logit are bit-identical to the earlier run, so the 64/64 CPU agreement above still holds. Layer-0 matmuls kept PCC of at least 0.999992, and neither card reported a thermal trip. Peak host memory fell to 3.4 GiB because the lm_head is packed one DRAM bank at a time and the layer-0 check unpacks one bank at a time.
+
+### Llama-3.1-8B `r5_cal`
+
+| Measurement | Before | After |
+|---|---:|---:|
+| End-to-end tok/s (mean) | 87.9 | **93.3** |
+| Mean ms/token | 11.37 | 10.71 |
+| Median ms/token | 11.36 | **9.21** |
+| Whole token trace on card 0 | 11.15 ms | **8.81 ms** |
+| gate + up | 3.65 ms | 2.90 ms |
+| down_proj | 1.89 ms | 1.59 ms |
+| RoPE, KV, attention + o_proj | 2.51 ms | 1.77 ms |
+
+All 256 tokens match the earlier 8B run, DRAM is unchanged at 3.29 GiB, and there were no thermal trips.
+
+Both new runs shared the host with a background 70B packing job, which added occasional host stalls (one 8B token took 115 ms). The mean figures include those stalls; the median and the on-card trace are closer to the kernel's own speed.
+
 ## `r6_70b`: a 3.56 bpw 70B layout
 
 `r6_70b` keeps the `r5_cal` quantizer and every layer's 3.30 bpw allocation, then hands out the extra BFP4 tiles in proportion to the smoothed per-layer error measured on the 3.30 bpw pack. Layers 50–70, where that error peaked at 0.176 on layer 63, get 1.5× the extra share. Layer budgets range from 3.38 to 3.68 bpw, and layers 50–70 sit at 3.63–3.68 bpw.
@@ -1410,6 +1510,11 @@ python probes/pack_70b_stream.py --repo deepseek-ai/DeepSeek-R1-Distill-Llama-70
   --out weights/ds70_smoke --calib-text calib5.txt --calib-windows 8 --layers 2 --check-ref --no-prefetch \
   --awq-cols 1024 --down-block 4096
 TT_VISIBLE_DEVICES=1 python probes/check_packed.py --packed weights/ds70_smoke --out ds70.json
+
+# Independent DRAM streaming
+TT_VISIBLE_DEVICES=0 python probes/bench_decode_ring.py --packed weights/llama70b_real --out ring.json
+TT_VISIBLE_DEVICES=0 python probes/decode_llama_card.py --packed weights/llama70b_real --recipe r5_cal \
+  --tokens 64 --chunk 4 --out r70fast.json   # add --ring for the earlier schedule
 
 # Dashboard charts
 python probes/plot_charts.py

@@ -686,8 +686,12 @@ class FastDecoder(DeviceDecoder):
             qkv.append(e)
         nb = self.per_i * 2
         self.f_qkv = Fused(G["qkv"].g, None, qkv)
-        att = [[(i * 32, *iloc(i), 32, 0) for i in range(H // 16)]] + [[] for _ in range(nc - 1)]
-        self.f_o = Fused(G["o"].g, att, scatter(1), True)
+        att = [(i * 32, *iloc(i), 32, 0) for i in range(H // 16)]
+        per = len(att) // nc
+        if per * nc == len(att) and per % 2 == 0:
+            self.f_o = Fused(G["o"].g, [att[c * per:(c + 1) * per] for c in range(nc)], scatter(1), split_gather=True)
+        else:
+            self.f_o = Fused(G["o"].g, [att] + [[] for _ in range(nc - 1)], scatter(1), True)
         self.f_gu = Fused(G["gu"].g, None, [[(0, cores[c], 0, nb, 0), (nb, cores[c], 0, nb, 1)] for c in range(nc)])
         self.f_dn = Fused(G["down"].g, [[(j * nb, cores[j], 0, nb, 0) for j in range(nc)] for _ in cores], scatter(1))
         per_h = self.head_chunk // nc
@@ -757,7 +761,9 @@ class FastDecoder(DeviceDecoder):
         for li in range(self.m.nl):
             self.layer(li, rec)
         rec["lm_head"] = [self.lm_head]
-        rec["matmul_only"] = [f for g in self.groups.values() for f in g.fns]
+        from decode_fused import Fused
+        plain = [(Fused(g.g), g.st) for g in self.groups.values()]
+        rec["matmul_only"] = [(lambda f=f, st=st, i=i: f(st, i)) for f, st in plain for i in range(st.n)]
         out = {}
         for name, fs in rec.items():
             tid = capture(dev, lambda fs=fs: [f() for f in fs])

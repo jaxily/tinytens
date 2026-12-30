@@ -8,9 +8,7 @@ import torch
 
 import ttnn
 import stack_matmul as S
-from models.demos.deepseek_v3_b1.unified_kernel_descriptor import (
-    PerCoreCompileTimeDescriptor, UnifiedKernelDescriptor,
-)
+from models.demos.deepseek_v3_b1.unified_kernel_descriptor import UnifiedKernelDescriptor
 
 KERNEL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kernels", "decode_matmul.cpp")
 
@@ -27,7 +25,7 @@ class Fused:
     core_or_page addresses that tile page of an interleaved L1 tensor.
     """
 
-    def __init__(self, geo, ins=None, outs=None, broadcast=False):
+    def __init__(self, geo, ins=None, outs=None, broadcast=False, split_gather=False):
         self.geo = geo
         nc = len(geo.cores)
         self.has_in, self.has_out = ins is not None, outs is not None
@@ -43,7 +41,9 @@ class Fused:
             mode = 0
             ein = ins[i]
             if self.has_in:
-                if broadcast:
+                if split_gather:
+                    mode = 4 if i == 0 else 5
+                elif broadcast:
                     mode = 2 if i == 0 else 3
                     if i:
                         ein = []
@@ -55,7 +55,7 @@ class Fused:
                     w += [lo, core, ro, ln | (b << 16) | (1 << 31)]
                 else:
                     w += [lo, xy(core), ro, ln | (b << 16)]
-            if mode == 2:
+            if mode in (2, 4):
                 w += [xy(c) for c in geo.cores[1:]]
             rows.append(w)
         n = S.align(max(len(r) for r in rows), 16)
@@ -70,7 +70,8 @@ class Fused:
 
     def _build(self):
         g = self.geo
-        bank_v, vc_v, cib_v, nx_v, ny_v, bank_ids = [], [], [], [], [], []
+        self.ra = ttnn.RuntimeArgs()
+        bank_ids = []
         for bi, p in enumerate(g.prim):
             vc = bi & 3
             for j in range(bi):
@@ -81,14 +82,12 @@ class Fused:
             for o in range(g.cpb):
                 c = g.cores[bi * g.cpb + o]
                 nn = g.dev.worker_core_from_logical_core(g.cores[bi * g.cpb + (o + 1) % g.cpb])
-                bank_v.append((c, bi)); vc_v.append((c, vc)); cib_v.append((c, o))
-                nx_v.append((c, nn.x)); ny_v.append((c, nn.y))
+                self.ra[c.x][c.y] = [bi, vc, o, nn.x, nn.y]
         common = [("subblock_k", g.sbk), ("per_core_n", g.per_n), ("num_subblocks_k", g.nsb),
-                  ("scratch_addr", g.scratch.buffer_address()), ("fmt_off", g.fmt_off), ("split", g.split),
+                  ("fmt_off", g.fmt_off), ("split", g.split),
                   ("cb_in1_size_bytes", g.sbk * 3 * 1088)]
         ncrisc = common + [("noc_max_page_size", 16384), ("meta_stride", g.cpb * g.meta_bytes),
                            ("meta_bytes", g.meta_bytes), ("cores_per_bank", g.cpb)]
-        trisc = common + [("in1_base_shifted", (g.cb1.buffer_address() >> 4) - 1)]
 
         def sync_cb(i):
             return ttnn.CBDescriptor(total_size=64, core_ranges=g.grid, format_descriptors=[
@@ -96,20 +95,18 @@ class Fused:
         self.cbs = [ttnn.cb_descriptor_from_sharded_tensor(0, g.a), ttnn.cb_descriptor_from_sharded_tensor(1, g.cb1),
                     ttnn.cb_descriptor_from_sharded_tensor(2, g.o), sync_cb(3), sync_cb(4)]
         defines = [("TT_FP32_ACC", "1")] if g.fp32 else []
+        if getattr(g, "ring", False):
+            defines.append(("TT_RING", "1"))
         if self.has_in:
             defines.append(("TT_IN", "1"))
         if self.has_out:
             defines.append(("TT_OUT", "1"))
         uk = UnifiedKernelDescriptor(
             kernel_source=KERNEL, core_ranges=g.grid,
-            ncrisc_named_compile_time_args=ncrisc, brisc_named_compile_time_args=common, trisc_named_compile_time_args=trisc,
+            ncrisc_named_compile_time_args=ncrisc, brisc_named_compile_time_args=common, trisc_named_compile_time_args=common,
             ncrisc_common_runtime_args=[0, 1, 0, 0], brisc_common_runtime_args=[0, 1], trisc_common_runtime_args=[0, 1],
             trisc_compute_config=ttnn.ComputeConfigDescriptor(math_fidelity=g.fidelity, math_approx_mode=False,
                                                               fp32_dest_acc_en=g.fp32, dst_full_sync_en=False),
-            per_core_compile_time_descriptors=[
-                PerCoreCompileTimeDescriptor(named_compile_time_arg=n, core_values=v, other_value=0)
-                for n, v in (("bank_id", bank_v), ("vc", vc_v), ("core_in_bank_idx", cib_v),
-                             ("next_core_noc_x", nx_v), ("next_core_noc_y", ny_v))],
             defines=defines,
         )
         self.kernels = uk.get_kernel_descriptors().kernels
@@ -121,19 +118,22 @@ class Fused:
         prog = self.cache.get(key)
         if prog is None:
             ks = []
+            sa = g.scratch.buffer_address()
             for kd in self.kernels:
                 cfg = kd.config
+                rt = kd.runtime_args
                 if isinstance(cfg, ttnn.ComputeConfigDescriptor):
-                    args = [i, 1]
+                    args = [i, 1, sa, (g.cb1.buffer_address() >> 4) - 1]
                 elif cfg.processor == ttnn.DataMovementProcessor.RISCV_1:
-                    args = [i, 1, st.m.buffer_address(), st.w.buffer_address()]
+                    args = [i, 1, st.m.buffer_address(), st.w.buffer_address(), sa]
+                    rt = self.ra
                 else:
                     args = [i, 1, self.tab.buffer_address(), g.a.buffer_address(), g.o.buffer_address(),
                             self.root, g.K * 2, len(g.cores) - 1, *key[2:]]
                 ks.append(ttnn.KernelDescriptor(kernel_source=kd.kernel_source, source_type=kd.source_type,
                                                 core_ranges=kd.core_ranges, compile_time_args=kd.compile_time_args,
                                                 named_compile_time_args=kd.named_compile_time_args, defines=kd.defines,
-                                                common_runtime_args=args, runtime_args=kd.runtime_args, config=cfg))
+                                                common_runtime_args=args, runtime_args=rt, config=cfg))
             prog = self.cache[key] = ttnn.ProgramDescriptor(kernels=ks, cbs=self.cbs, semaphores=self.sems)
         ttnn.generic_op([g.a, st.w, g.o, g.cb1, g.scratch, st.m, self.tab, *remotes], prog)
 

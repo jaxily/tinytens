@@ -140,7 +140,7 @@ class PackedSource:
         want = S.TILE_BYTES[S.bank_order(a)].sum(1)
         if any(p.size != w for p, w in zip(parts, want)):
             raise SystemExit(f"layer {li} {name}: packed bytes do not match the layout")
-        enc = S.unpack_matrix(parts, a) if li == 0 and not self.args.no_verify else None
+        enc = (parts, a) if li == 0 and not self.args.no_verify else None
         return parts, enc
 
     def norms(self, li):
@@ -204,6 +204,27 @@ class SyntheticSource:
         return emb, torch.ones(H, dtype=torch.bfloat16), head
 
 
+class HeadStack:
+    """The lm_head as one DRAM stack per chunk, so only one chunk is staged on the host."""
+
+    def __init__(self, geo, a, chunks):
+        self.parts = [S.Stack(geo, [a], [c]) for c in chunks]
+        self.n = len(self.parts)
+        self.weight_bytes = sum(p.weight_bytes for p in self.parts)
+
+    def __getitem__(self, i):
+        return self.parts[i], 0
+
+
+def reference(x, enc):
+    """x @ enc on the CPU; packed inputs are unpacked one DRAM bank at a time."""
+    if not isinstance(enc, tuple):
+        return x @ enc
+    parts, a = enc
+    order = S.bank_order(a, len(parts))
+    return torch.cat([x @ S.unpack_bank(p, order[b], a.shape[0]) for b, p in enumerate(parts)])
+
+
 class LlamaDecoder:
     def __init__(self, dev, cfg, src, args):
         self.dev, self.cfg, self.args = dev, cfg, args
@@ -217,6 +238,7 @@ class LlamaDecoder:
             K = cfg.dims[projs[0]][0]
             N = sum(cfg.dims[p][1] for p in projs)
             g = SharedGeometry(dev, K, N, share=first, **kw)
+            g.ring = args.ring
             first = first or g
             self.geo[name] = g
             x = torch.randn(K).to(torch.bfloat16)
@@ -232,17 +254,19 @@ class LlamaDecoder:
                     for li in span:
                         parts, enc = src.packed(li, projs, nc)
                         if enc is not None and li == 0:
-                            ref[li] = x.float() @ enc
+                            ref[li] = reference(x.float(), enc)
                         yield parts
                 st = S.Stack(g, A, it())
                 for j, li in enumerate(span):
                     self.st[name][li] = (st, j)
                 for li, r in ref.items():
                     g.set_input(x)
-                    st.run(li - c0, 1)()
+                    chk = Fused(g)
+                    chk(st, li - c0)
                     y = g.output().reshape(-1)
                     c = dict(group=name, layer=li, pcc=pcc(y, r), rel_err=float((y - r).norm() / r.norm()))
                     self.checks.append(c)
+                    ttnn.deallocate(chk.tab)
                     if not c["pcc"] > 0.999:
                         raise SystemExit(f"bad matmul output {c}")
                 gc.collect()
@@ -255,15 +279,21 @@ class LlamaDecoder:
         self.head_chunk = args.head_chunk
         nch = -(-cfg.V // self.head_chunk)
         gh = self.ghead = SharedGeometry(dev, H, self.head_chunk, share=first, **kw)
+        gh.ring = args.ring
         a = np.full((H // 32, self.head_chunk // 32), FMT_INDEX[args.head_fmt], np.int8)
 
         def hit():
+            per = self.head_chunk // 8
             for c in range(nch):
-                part = head[c * self.head_chunk:(c + 1) * self.head_chunk]
-                w = torch.zeros(H, self.head_chunk)
-                w[:, :part.shape[0]] = part.float().T
-                yield S.pack_matrix(w, a)
-        self.head = S.Stack(gh, [a] * nch, hit())
+                out = []
+                for b in range(8):
+                    s0 = c * self.head_chunk + b * per
+                    part = head[s0:s0 + per]
+                    w = torch.zeros(H, per)
+                    w[:, :part.shape[0]] = part.float().T
+                    out += S.pack_matrix(w, a[:, b * per // 32:(b + 1) * per // 32], banks=1)
+                yield out
+        self.head = HeadStack(gh, a, hit())
         del head
         gc.collect()
         self.head_bytes = S.dram_used(dev) - self.base - self.body_bytes
@@ -337,8 +367,12 @@ class LlamaDecoder:
             qkv.append(e)
         nb = per_i * 2
         self.f_qkv = Fused(g0, None, qkv)
-        att = [[(i * 32, *page(i), 32, 0) for i in range(cfg.qw // 16)]] + [[] for _ in range(nc - 1)]
-        self.f_o = Fused(self.geo["o"], att, scatter(1), True)
+        att = [(i * 32, *page(i), 32, 0) for i in range(cfg.qw // 16)]
+        per = len(att) // nc
+        if per * nc == len(att) and per % 2 == 0:
+            self.f_o = Fused(self.geo["o"], [att[c * per:(c + 1) * per] for c in range(nc)], scatter(1), split_gather=True)
+        else:
+            self.f_o = Fused(self.geo["o"], [att] + [[] for _ in range(nc - 1)], scatter(1), True)
         self.f_gu = Fused(self.geo["gu"], None, [[(0, cores[c], 0, nb, 0), (nb, cores[c], 0, nb, 1)] for c in range(nc)])
         self.f_dn = Fused(self.geo["down"], [[(j * nb, cores[j], 0, nb, 0) for j in range(nc)] for _ in cores], scatter(1))
         per_h = self.head_chunk // nc
@@ -388,7 +422,7 @@ class LlamaDecoder:
         h0, h1 = self.fh
         self.fn(h1, self.g_f, self.fd, h0)
         for i, f in enumerate(self.f_head):
-            f(self.head, i, self.logits_t)
+            f(*self.head[i], self.logits_t)
 
     def full(self):
         for li in range(self.cfg.nl):
@@ -416,18 +450,35 @@ class LlamaDecoder:
     def breakdown(self):
         dev = self.dev
         full = trace_ms(dev, self.t_full)
+        t0 = time.perf_counter()
+        for _ in range(16):
+            self.load(0)
+            self.read()
+        io = (time.perf_counter() - t0) / 16 * 1e3
         self.close()
         rec = {}
         for li in range(self.cfg.nl):
             self.layer(li, rec)
         rec["lm_head"] = [self.lm_head]
-        rec["matmul_only"] = [st.run(j, 1) for g in self.st.values() for st, j in g]
+        plain = {name: Fused(g) for name, g in self.geo.items()}
+        rec["matmul_only"] = [(lambda f=plain[name], st=st, j=j: f(st, j)) for name, g in self.st.items() for st, j in g]
         out = {}
         for name, fs in rec.items():
             tid = capture(dev, lambda fs=fs: [f() for f in fs])
             out[name] = trace_ms(dev, tid, 3)
             ttnn.release_trace(dev, tid)
         out["full_trace"] = full
+        out["host_io"] = io
+        self.bandwidth = {}
+        ph = Fused(self.ghead)
+        groups = {name: [(plain[name], st, j) for st, j in g] for name, g in self.st.items()}
+        groups["lm_head"] = [(ph, *self.head[i]) for i in range(self.head.n)]
+        for name, calls in groups.items():
+            tid = capture(dev, lambda calls=calls: [f(st, j) for f, st, j in calls])
+            ms = trace_ms(dev, tid, 3)
+            ttnn.release_trace(dev, tid)
+            nb = sum(st.weight_bytes for st in {id(st): st for _, st, _ in calls}.values())
+            self.bandwidth[name] = dict(bytes=nb, ms=ms, gbps=nb / (ms * 1e6))
         return out
 
     def close(self):
@@ -514,6 +565,7 @@ def main():
     ap.add_argument("--max-len", type=int, default=256)
     ap.add_argument("--cpb", type=int, default=4)
     ap.add_argument("--sbk", type=int, default=64)
+    ap.add_argument("--ring", action="store_true", help="use the stock round-robin DRAM read handoff")
     ap.add_argument("--chunk", type=int, default=8)
     ap.add_argument("--head-fmt", default="bfp8", choices=["bfp8", "bfp4"])
     ap.add_argument("--head-chunk", type=int, default=32768)
@@ -553,7 +605,7 @@ def main():
         D = LlamaDecoder(dev, cfg, src, args)
         res.update(dram_bytes=D.dram_bytes, body_bytes=D.body_bytes, head_bytes=D.head_bytes, kv_bytes=D.kv_bytes,
                    dram_total=S.dram_total(dev), checks=D.checks)
-        torch.set_num_threads(4)
+        torch.set_num_threads(min(4, torch.get_num_threads()))
         D.forward(items[0][1][0])
         times = []
         for n, ids in items:
@@ -589,7 +641,8 @@ def main():
         if args.eval_text or args.held_text:
             res["eval"] = evaluate_card(D, tok, args)
         res["breakdown_ms"] = D.breakdown()
-        print(json.dumps({k: res[k] for k in ("ms_per_token", "tok_s", "dram_bytes", "breakdown_ms")}), flush=True)
+        res["bandwidth"] = D.bandwidth
+        print(json.dumps({k: res[k] for k in ("ms_per_token", "tok_s", "dram_bytes", "breakdown_ms", "bandwidth")}), flush=True)
     finally:
         ttnn.close_mesh_device(dev)
         res["thermal_after"] = thermal()

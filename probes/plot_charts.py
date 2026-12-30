@@ -11,7 +11,7 @@ BG, FG, MUTED, GRID = "#0B0E14", "#E2E8F0", "#94A3B8", "#1E293B"
 CYAN, AMBER, SLATE, VIOLET, TEAL = "#22D3EE", "#F97316", "#475569", "#A78BFA", "#0E7490"
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets")
 
-D = json.loads(r'''{"quality":[{"round":"R1","name":"mixed","ppl":118.68,"top1":40,"bpw":2.853},{"round":"R1","name":"mse","ppl":63.86,"top1":46,"bpw":2.853},{"round":"R2","name":"gptq","ppl":45.1,"top1":50.4,"bpw":2.853},{"round":"R2","name":"prot12","ppl":30.94,"top1":59.4,"bpw":3.048},{"round":"R3","name":"r3_fold","ppl":23.84,"top1":65,"bpw":3.245},{"round":"R4","name":"r4_awq","ppl":22.84,"top1":65.8,"bpw":3.3},{"round":"R4","name":"r4_mix","ppl":19.24,"top1":68,"bpw":3.3},{"round":"R4","name":"r4_down","ppl":18.14,"top1":68.3,"bpw":3.3},{"round":"R5","name":"r5_seq","ppl":17.67,"top1":73.2,"bpw":3.3},{"round":"R5","name":"r5_obs","ppl":17.31,"top1":71.5,"bpw":3.3},{"round":"R5","name":"r5_cal","ppl":17.53,"top1":70.9,"bpw":3.3}],"bf16":{"round":"ref","name":"BF16","ppl":9.37,"top1":100,"bpw":16},"bfp4":{"round":"ref","name":"BFP4","ppl":10.28,"top1":87.6,"bpw":4.5},"micro":[{"name":"ttnn BFP8","ms":0.1653,"gbps":377.5},{"name":"ttnn BFP4","ms":0.1188,"gbps":278.1},{"name":"CT BFP8","ms":0.1246,"gbps":500.7},{"name":"CT BFP4","ms":0.0705,"gbps":468.6},{"name":"r3_fold","ms":0.0611,"gbps":331.7},{"name":"r4_down fp32","ms":0.0592,"gbps":366.7}],"stack8":[{"name":"r4_down","ms":6.991556998400483,"tok_s":143.02965708908306,"gbps":414.670117208981,"bytes":2929270784},{"name":"ttnn_bfp8","ms":27.100789000542136,"tok_s":36.89929470245296,"gbps":273.67617200560585,"bytes":7416840192},{"name":"ttnn_bfp4","ms":23.99554099974921,"tok_s":41.67440942508658,"gbps":163.66287653364617,"bytes":3927179264}],"stack70":{"ms":66.07665500268922,"tok_s":15.133937999120892,"gbps":427.3814637688708,"total":33910295552,"body":28239937536,"meta":286916608,"head":2232680448,"kv2":356515840,"kv4":713031680,"bpw":3.300453814338235},"e2e":{"runs":[{"name":"r5_cal fused","tok_s":87.94,"ms":11.371,"fused":true,"best":true},{"name":"r4_down fused","tok_s":86.87,"ms":11.512,"fused":true},{"name":"bfp4 fused","tok_s":77,"ms":12.986,"fused":true},{"name":"r4_down unfused","tok_s":70.2,"ms":14.25,"fused":false},{"name":"bfp4 unfused","tok_s":65.1,"ms":15.37,"fused":false}],"total":11.512,"breakdown":[{"name":"gate + up matmul","ms":3.622,"mm":true},{"name":"RoPE, KV, attention + o_proj","ms":2.463,"mm":false},{"name":"down_proj matmul","ms":1.888,"mm":true},{"name":"Final norm + lm_head","ms":1.187,"mm":false},{"name":"q/k/v matmul","ms":1.16,"mm":true},{"name":"Residual add + RMSNorm","ms":0.416,"mm":false},{"name":"SiLU x up","ms":0.239,"mm":false},{"name":"Host I/O","ms":0.132,"mm":false}]},"held":[{"name":"BF16","ppl":21.68,"kl":0},{"name":"BFP4","ppl":23.08,"kl":0.098},{"name":"r4_down","ppl":41.05,"kl":0.704},{"name":"r5_cal","ppl":38,"kl":0.613},{"name":"r5_obs","ppl":39.16,"kl":0.659},{"name":"r5_seq","ppl":39.58,"kl":0.649}],"e2e70":{"tok_s":12.676984365312267,"ms":78.88311377398843,"dram":29764116992,"body":28514009088,"head":1145118720,"kv":104988672,"total":33910295552},"real70":{"tok_s":12.7307251918542,"ms":78.5501206671128,"dram":29760440832,"body":28510332928,"weights":28236054528,"head":1145118720,"kv":104988672,"total":33910295552,"ppl":12.130802464647527,"held":21.523220076771736,"suite":1.8405234704136808,"layers":[[3.3671,0.001],[3.3654,0.0225],[3.3637,0.0413],[3.362,0.0063],[3.3603,0.0525],[3.3586,0.0438],[3.3569,0.0607],[3.3552,0.0405],[3.3535,0.0653],[3.3518,0.062],[3.3501,0.07],[3.3484,0.0689],[3.3467,0.0593],[3.345,0.0695],[3.3433,0.0699],[3.3416,0.074],[3.3399,0.0879],[3.3382,0.085],[3.3365,0.0672],[3.3348,0.0824],[3.3331,0.0913],[3.3314,0.1068],[3.3297,0.1074],[3.328,0.0998],[3.3263,0.1017],[3.3246,0.1178],[3.3229,0.1179],[3.3212,0.1198],[3.3195,0.1199],[3.3178,0.1158],[3.3161,0.1049],[3.3144,0.1162],[3.3127,0.1187],[3.311,0.1156],[3.3093,0.0982],[3.3076,0.1061],[3.3059,0.1081],[3.3042,0.0993],[3.3025,0.1064],[3.3009,0.1028],[3.2991,0.1135],[3.2975,0.1129],[3.2958,0.1179],[3.2941,0.1136],[3.2924,0.126],[3.2907,0.1259],[3.289,0.1399],[3.2873,0.1348],[3.2856,0.1357],[3.2839,0.1406],[3.2822,0.1441],[3.2805,0.1339],[3.2788,0.1174],[3.2771,0.1492],[3.2754,0.1457],[3.2737,0.1455],[3.272,0.1536],[3.2703,0.1563],[3.2686,0.1655],[3.2669,0.1668],[3.2652,0.1489],[3.2635,0.1553],[3.2618,0.1646],[3.2601,0.1763],[3.2584,0.1526],[3.2567,0.15],[3.255,0.1654],[3.2533,0.1737],[3.2516,0.1545],[3.2499,0.1434],[3.2482,0.1181],[3.2465,0.1454],[3.2448,0.1164],[3.2431,0.1216],[3.2414,0.1204],[3.2397,0.1027],[3.238,0.0927],[3.2363,0.0962],[3.2346,0.0486],[3.2329,0.0268]]}}''')
+D = json.loads(r'''{"quality":[{"round":"R1","name":"mixed","ppl":118.68,"top1":40,"bpw":2.853},{"round":"R1","name":"mse","ppl":63.86,"top1":46,"bpw":2.853},{"round":"R2","name":"gptq","ppl":45.1,"top1":50.4,"bpw":2.853},{"round":"R2","name":"prot12","ppl":30.94,"top1":59.4,"bpw":3.048},{"round":"R3","name":"r3_fold","ppl":23.84,"top1":65,"bpw":3.245},{"round":"R4","name":"r4_awq","ppl":22.84,"top1":65.8,"bpw":3.3},{"round":"R4","name":"r4_mix","ppl":19.24,"top1":68,"bpw":3.3},{"round":"R4","name":"r4_down","ppl":18.14,"top1":68.3,"bpw":3.3},{"round":"R5","name":"r5_seq","ppl":17.67,"top1":73.2,"bpw":3.3},{"round":"R5","name":"r5_obs","ppl":17.31,"top1":71.5,"bpw":3.3},{"round":"R5","name":"r5_cal","ppl":17.53,"top1":70.9,"bpw":3.3}],"bf16":{"round":"ref","name":"BF16","ppl":9.37,"top1":100,"bpw":16},"bfp4":{"round":"ref","name":"BFP4","ppl":10.28,"top1":87.6,"bpw":4.5},"micro":[{"name":"ttnn BFP8","ms":0.1653,"gbps":377.5},{"name":"ttnn BFP4","ms":0.1188,"gbps":278.1},{"name":"CT BFP8","ms":0.1246,"gbps":500.7},{"name":"CT BFP4","ms":0.0705,"gbps":468.6},{"name":"r3_fold","ms":0.0611,"gbps":331.7},{"name":"r4_down fp32","ms":0.0592,"gbps":366.7}],"stack8":[{"name":"r4_down","ms":6.991556998400483,"tok_s":143.02965708908306,"gbps":414.670117208981,"bytes":2929270784},{"name":"ttnn_bfp8","ms":27.100789000542136,"tok_s":36.89929470245296,"gbps":273.67617200560585,"bytes":7416840192},{"name":"ttnn_bfp4","ms":23.99554099974921,"tok_s":41.67440942508658,"gbps":163.66287653364617,"bytes":3927179264}],"stack70":{"ms":66.07665500268922,"tok_s":15.133937999120892,"gbps":427.3814637688708,"total":33910295552,"body":28239937536,"meta":286916608,"head":2232680448,"kv2":356515840,"kv4":713031680,"bpw":3.300453814338235},"e2e":{"runs":[{"name":"r5_cal independent","tok_s":93.34,"ms":10.713,"fused":true,"best":true},{"name":"r5_cal fused, ring","tok_s":87.94,"ms":11.371,"fused":true,"best":false},{"name":"r4_down fused","tok_s":86.87,"ms":11.512,"fused":true},{"name":"bfp4 fused","tok_s":77,"ms":12.986,"fused":true},{"name":"r4_down unfused","tok_s":70.2,"ms":14.25,"fused":false},{"name":"bfp4 unfused","tok_s":65.1,"ms":15.37,"fused":false}],"total":10.713,"breakdown":[{"name":"gate + up matmul","ms":2.901,"mm":true},{"name":"RoPE, KV, attention + o_proj","ms":1.772,"mm":false},{"name":"down_proj matmul","ms":1.592,"mm":true},{"name":"Final norm + lm_head","ms":1.172,"mm":false},{"name":"q/k/v matmul","ms":1.049,"mm":true},{"name":"Residual add + RMSNorm","ms":0.445,"mm":false},{"name":"SiLU x up","ms":0.208,"mm":false},{"name":"Host I/O","ms":0.155,"mm":false}]},"held":[{"name":"BF16","ppl":21.68,"kl":0},{"name":"BFP4","ppl":23.08,"kl":0.098},{"name":"r4_down","ppl":41.05,"kl":0.704},{"name":"r5_cal","ppl":38,"kl":0.613},{"name":"r5_obs","ppl":39.16,"kl":0.659},{"name":"r5_seq","ppl":39.58,"kl":0.649}],"e2e70":{"tok_s":12.676984365312267,"ms":78.88311377398843,"dram":29764116992,"body":28514009088,"head":1145118720,"kv":104988672,"total":33910295552},"real70":{"tok_s":12.7307251918542,"ms":78.5501206671128,"dram":29760440832,"body":28510332928,"weights":28236054528,"head":1145118720,"kv":104988672,"total":33910295552,"ppl":12.130802464647527,"held":21.523220076771736,"suite":1.8405234704136808,"layers":[[3.3671,0.001],[3.3654,0.0225],[3.3637,0.0413],[3.362,0.0063],[3.3603,0.0525],[3.3586,0.0438],[3.3569,0.0607],[3.3552,0.0405],[3.3535,0.0653],[3.3518,0.062],[3.3501,0.07],[3.3484,0.0689],[3.3467,0.0593],[3.345,0.0695],[3.3433,0.0699],[3.3416,0.074],[3.3399,0.0879],[3.3382,0.085],[3.3365,0.0672],[3.3348,0.0824],[3.3331,0.0913],[3.3314,0.1068],[3.3297,0.1074],[3.328,0.0998],[3.3263,0.1017],[3.3246,0.1178],[3.3229,0.1179],[3.3212,0.1198],[3.3195,0.1199],[3.3178,0.1158],[3.3161,0.1049],[3.3144,0.1162],[3.3127,0.1187],[3.311,0.1156],[3.3093,0.0982],[3.3076,0.1061],[3.3059,0.1081],[3.3042,0.0993],[3.3025,0.1064],[3.3009,0.1028],[3.2991,0.1135],[3.2975,0.1129],[3.2958,0.1179],[3.2941,0.1136],[3.2924,0.126],[3.2907,0.1259],[3.289,0.1399],[3.2873,0.1348],[3.2856,0.1357],[3.2839,0.1406],[3.2822,0.1441],[3.2805,0.1339],[3.2788,0.1174],[3.2771,0.1492],[3.2754,0.1457],[3.2737,0.1455],[3.272,0.1536],[3.2703,0.1563],[3.2686,0.1655],[3.2669,0.1668],[3.2652,0.1489],[3.2635,0.1553],[3.2618,0.1646],[3.2601,0.1763],[3.2584,0.1526],[3.2567,0.15],[3.255,0.1654],[3.2533,0.1737],[3.2516,0.1545],[3.2499,0.1434],[3.2482,0.1181],[3.2465,0.1454],[3.2448,0.1164],[3.2431,0.1216],[3.2414,0.1204],[3.2397,0.1027],[3.238,0.0927],[3.2363,0.0962],[3.2346,0.0486],[3.2329,0.0268]]},"fast70":{"tok_s":14.755531736223006,"ms":67.77119373781181,"median":64.93732000672026,"trace":64.32680100260768,"dram":29758736896},"bw70":[{"name":"qkv","before":463.6,"after":442.8,"full":487.8},{"name":"o","before":458.6,"after":461,"full":483.3},{"name":"gate + up","before":401.1,"after":494.7,"full":500.2},{"name":"down","before":411.5,"after":488.6,"full":495.4},{"name":"lm_head","before":502.7,"after":502.3,"full":481.4}]}''')
 
 plt.rcParams.update({
     "figure.facecolor": BG, "axes.facecolor": BG, "savefig.facecolor": BG,
@@ -39,11 +39,11 @@ def vgrid(ax):
 
 def speed():
     e2e = D["e2e"]
-    fig = plt.figure(figsize=(15, 12.4))
-    gs = fig.add_gridspec(3, 2, width_ratios=[1.25, 1], height_ratios=[1.05, 1, 0.75], hspace=0.62, wspace=0.42,
-                          left=0.14, right=0.97, top=0.885, bottom=0.075)
+    fig = plt.figure(figsize=(15, 16))
+    gs = fig.add_gridspec(4, 2, width_ratios=[1.25, 1], height_ratios=[1.05, 1, 0.75, 1.1], hspace=0.62, wspace=0.42,
+                          left=0.14, right=0.97, top=0.91, bottom=0.06)
     fig.suptitle("Blackhole P150a card 0: decode and compressed matmul speed", x=0.03, y=0.975, ha="left", fontsize=18, weight="bold")
-    fig.text(0.03, 0.94, "Top: full end-to-end Llama-3.1-8B decode with real weights. Below: single-token (M = 1) weight matmuls and end-to-end real-weight 70B decode.", color=MUTED, fontsize=11)
+    fig.text(0.03, 0.952, "Top: full end-to-end Llama-3.1-8B decode with real weights. Below: single-token (M = 1) weight matmuls and end-to-end real-weight 70B decode.", color=MUTED, fontsize=11)
 
     ax = fig.add_subplot(gs[0, 0])
     rows = sorted(e2e["runs"], key=lambda r: r["tok_s"])
@@ -52,7 +52,7 @@ def speed():
     ax.set_yticks(yy, [r["name"] for r in rows])
     for yi, r in zip(yy, rows):
         ax.text(r["tok_s"] + 1.5, yi, f"{r['tok_s']:.1f} tok/s  ({r['ms']:.2f} ms)", va="center", fontsize=10.5, weight="bold" if r.get("best") else "normal")
-    ax.set_xlim(0, 135)
+    ax.set_xlim(0, 150)
     ax.set_xticks([0, 20, 40, 60, 80, 100])
     ax.set_xlabel("Measured end-to-end decode tok/s")
     ax.set_title("End-to-end Llama-3.1-8B decode", loc="left")
@@ -67,12 +67,12 @@ def speed():
     for yi, p in zip(yb, parts):
         ax.text(p["ms"] + 0.08, yi, f"{p['ms']:.2f} ms", va="center", fontsize=10)
     ax.set_xlim(0, max(p["ms"] for p in parts) * 1.3)
-    ax.set_xlabel(f"ms per token (fused r4_down, {e2e['total']:.2f} ms total)")
+    ax.set_xlabel(f"ms per token (r5_cal independent, {e2e['total']:.2f} ms mean)")
     ax.set_title("Fused decode latency breakdown", loc="left")
     hgrid(ax)
     ax.tick_params(axis="y", length=0)
 
-    ax = fig.add_subplot(gs[1:, 0])
+    ax = fig.add_subplot(gs[1:3, 0])
     m = D["micro"]
     base = m[0]["ms"]
     y = list(range(len(m)))[::-1]
@@ -105,7 +105,7 @@ def speed():
 
     ax = fig.add_subplot(gs[2, 1])
     ax.axis("off")
-    s70, e70, y70 = D["stack70"], D["real70"], D["e2e70"]
+    o70, e70 = D["real70"], D["fast70"]
     ax.set_title("Real-weight 80-layer Llama-3.3-70B decode", loc="left")
     items = [(f"{e70['tok_s']:.1f}", "end-to-end tok/s", AMBER), (f"{e70['ms']:.1f} ms", "per token", CYAN),
              (f"{e70['dram'] / 2 ** 30:.2f}", "GiB DRAM used", CYAN)]
@@ -113,8 +113,24 @@ def speed():
         x = 0.0 + i * 0.35
         ax.text(x, 0.62, v, fontsize=22, weight="bold", color=c, transform=ax.transAxes)
         ax.text(x, 0.42, l, fontsize=10.5, color=FG, transform=ax.transAxes)
-    ax.text(0, 0.08, f"Real Llama-3.3-70B-Instruct weights, r5_cal 3.30 bpw, 4 x 64 tokens.\nEarlier synthetic r4_down run: {y70['tok_s']:.1f} tok/s ({y70['ms']:.1f} ms).\nSynthetic weight stack alone: {s70['ms']:.1f} ms ({s70['tok_s']:.1f} tok/s projected).",
+    ax.text(0, 0.08, f"Real Llama-3.3-70B-Instruct weights, r5_cal 3.30 bpw, 4 x 64 tokens.\nMedian {e70['median']:.1f} ms/token, on-card trace {e70['trace']:.1f} ms.\nEarlier ring-handoff kernel: {o70['tok_s']:.1f} tok/s ({o70['ms']:.1f} ms).",
             fontsize=10, color=MUTED, transform=ax.transAxes, va="center", linespacing=1.5)
+    ax = fig.add_subplot(gs[3, :])
+    bws = D["bw70"]
+    xs = list(range(len(bws)))
+    w = 0.26
+    for off, key, col, lab in ((-w, "before", SLATE, "Ring handoff (2 layers)"), (0, "after", TEAL, "Independent (2 layers)"),
+                               (w, "full", AMBER, "Independent (full 80-layer model)")):
+        ax.bar([x + off for x in xs], [b[key] for b in bws], width=w, color=col, label=lab)
+        for x, b in zip(xs, bws):
+            ax.text(x + off, b[key] - 40, f"{b[key]:.0f}", ha="center", fontsize=9.5, color=BG if col == AMBER else FG, weight="bold")
+    ax.axhline(512, color=MUTED, ls="--", lw=1)
+    ax.set_xticks(xs, [b["name"] for b in bws])
+    ax.set_ylim(0, 640)
+    ax.set_ylabel("Effective DRAM GB/s")
+    ax.set_title("Llama-3.3-70B matmul bandwidth per projection group (dashed: 512 GB/s)", loc="left")
+    ax.legend(loc="upper left", ncol=3, fontsize=10)
+    vgrid(ax)
     fig.text(0.03, 0.015, "ttnn = default ttnn.matmul. CT = DRAMStreamingMatmulCompressed. r4_down fp32 = multi-layer stack kernel with fp32 accumulation.",
              color=MUTED, fontsize=9.5)
     save(fig, "chart-speed.png")

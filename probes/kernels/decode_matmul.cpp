@@ -5,7 +5,10 @@
 // layout-bridge launches disappear.
 //
 // Table layout per core (uint32 words):
-//   [0] n_in  [1] n_out  [2] in_mode (0 none, 1 gather, 2 root, 3 peer)  [3] peer_off
+//   [0] n_in  [1] n_out  [2] in_mode (0 none, 1 gather, 2 root, 3 peer,
+//       4 split root, 5 split helper)  [3] peer_off
+//   Split modes share the gather: each core fills its own slice of the input and
+//   sends it to the root, which then releases the assembled vector to every core.
 //   then n_in + n_out entries of (local_off, xy, remote_off, len | base << 16 | bank << 31)
 //   then the peer list for the root.
 // TinyTens multi-layer variant of tt-metal's DRAMStreamingMatmulCompressed kernel.
@@ -15,6 +18,10 @@
 //   * each matrix's metadata (DRAM offset, subblock sizes, per-tile formats) is fetched
 //     from DRAM into a small L1 scratch area, so the whole model can stay resident;
 //   * optional fp32 destination accumulation and optional split-K partial outputs.
+//
+// By default every core sharing a DRAM bank streams independently. TT_RING restores
+// the stock round-robin semaphore handoff, which stalls low-bit mixed layouts.
+// Per-core bank placement is a runtime argument, so each geometry compiles once.
 
 #include "models/demos/deepseek_v3_b1/unified_kernels/kernel_op_api.hpp"
 #include "models/demos/deepseek_v3_b1/unified_kernels/kernel_utils.hpp"
@@ -30,7 +37,6 @@ constexpr uint32_t subblock_k = get_named_compile_time_arg_val("subblock_k");
 constexpr uint32_t per_core_n = get_named_compile_time_arg_val("per_core_n");
 constexpr uint32_t num_subblocks_k = get_named_compile_time_arg_val("num_subblocks_k");
 constexpr uint32_t num_tiles_k = subblock_k * num_subblocks_k;
-constexpr uint32_t scratch = get_named_compile_time_arg_val("scratch_addr");
 constexpr uint32_t fmt_off = get_named_compile_time_arg_val("fmt_off");
 constexpr uint32_t split = get_named_compile_time_arg_val("split");
 constexpr uint32_t out_tiles = per_core_n * split;
@@ -55,12 +61,11 @@ void kernel_main() {
     const uint32_t count = get_common_arg_val<uint32_t>(1);
 
 #if defined(COMPILE_FOR_NCRISC)
-    constexpr uint32_t bank_id = get_named_compile_time_arg_val("bank_id");
-    constexpr uint32_t vc = get_named_compile_time_arg_val("vc");
+    const uint32_t scratch = get_common_arg_val<uint32_t>(4);
+    const uint32_t bank_id = get_arg_val<uint32_t>(0);
+    const uint32_t vc = get_arg_val<uint32_t>(1);
     constexpr uint32_t max_page_size = get_named_compile_time_arg_val("noc_max_page_size");
-    constexpr uint32_t core_in_bank_idx = get_named_compile_time_arg_val("core_in_bank_idx");
-    constexpr uint32_t next_x = get_named_compile_time_arg_val("next_core_noc_x");
-    constexpr uint32_t next_y = get_named_compile_time_arg_val("next_core_noc_y");
+    const uint32_t core_in_bank_idx = get_arg_val<uint32_t>(2);
     constexpr uint32_t meta_stride = get_named_compile_time_arg_val("meta_stride");
     constexpr uint32_t meta_bytes = get_named_compile_time_arg_val("meta_bytes");
     constexpr uint32_t cores_per_bank = get_named_compile_time_arg_val("cores_per_bank");
@@ -76,8 +81,12 @@ void kernel_main() {
     unified_kernels::setup_sharded_buffer(cb_in0, num_tiles_k);
 #endif
 
+#if defined(TT_RING)
+    const uint32_t next_x = get_arg_val<uint32_t>(3);
+    const uint32_t next_y = get_arg_val<uint32_t>(4);
     volatile tt_l1_ptr uint32_t* sem_ptr = reinterpret_cast<volatile tt_l1_ptr uint32_t*>(get_semaphore(0));
     uint64_t next_sem_noc_addr = get_noc_addr(next_x, next_y, 0) | (uint64_t)get_semaphore(0);
+#endif
     uint64_t in1_base_addr = get_noc_addr_from_bank_id<true>(bank_id, weight_base);
     uint64_t meta_addr = get_noc_addr_from_bank_id<true>(bank_id, meta_base);
     const volatile tt_l1_ptr uint32_t* hdr = reinterpret_cast<const volatile tt_l1_ptr uint32_t*>(scratch);
@@ -106,10 +115,12 @@ void kernel_main() {
         uint32_t l1_write_addr_in1 = get_write_ptr(cb_in1);
         uint32_t cb_in1_end = cb_in1_base + cb_in1_size_bytes;
 
-        if constexpr (core_in_bank_idx > 0) {
+#if defined(TT_RING)
+        if (core_in_bank_idx > 0) {
             noc_semaphore_wait(sem_ptr, 1);
             noc_semaphore_set(sem_ptr, 0);
         }
+#endif
 
         uint32_t iter = 0;
         while (iter < num_iterations) {
@@ -132,9 +143,11 @@ void kernel_main() {
                     remaining -= chunk;
                 }
                 l1_write_addr_in1 = slot_start + max_subblock_bytes;
+#if defined(TT_RING)
                 if (b == batch_size - 1) {
                     noc_semaphore_inc(next_sem_noc_addr, 1);
                 }
+#endif
                 if (num_free_blocks_in_buffer == num_buffers - extra_blocks_in_flight) {
                     noc_async_read_barrier_with_trid(block_trid_to_wait);
                     cb_push_back(cb_in1, subblock_k);
@@ -149,22 +162,26 @@ void kernel_main() {
                 }
                 iter++;
             }
+#if defined(TT_RING)
             if (iter < num_iterations) {
                 noc_semaphore_wait(sem_ptr, 1);
                 noc_semaphore_set(sem_ptr, 0);
             }
+#endif
         }
         for (uint32_t i = 0; i < extra_blocks_in_flight; ++i) {
             noc_async_read_barrier_with_trid(block_trid_to_wait);
             cb_push_back(cb_in1, subblock_k);
             block_trid_to_wait = block_trid_to_wait == num_buffers ? 1 : (block_trid_to_wait + 1);
         }
+#if defined(TT_RING)
         noc_async_atomic_barrier();
         // The last core of each bank hands the token back to core 0; consume it.
-        if constexpr (core_in_bank_idx == 0) {
+        if (core_in_bank_idx == 0) {
             noc_semaphore_wait(sem_ptr, 1);
             noc_semaphore_set(sem_ptr, 0);
         }
+#endif
         (void)cores_per_bank;
 
         cb_wait_front(cb_done, 1);
@@ -188,7 +205,33 @@ void kernel_main() {
     const uint32_t mode = t[2];
 #if defined(TT_IN)
     volatile tt_l1_ptr uint32_t* sem = reinterpret_cast<volatile tt_l1_ptr uint32_t*>(get_semaphore(1));
-    if (mode == 3) {
+    if (mode >= 4) {
+        const volatile tt_l1_ptr uint32_t* e = t + 4;
+        for (uint32_t i = 0; i < n_in; i++, e += 4) {
+            noc_async_read(remote_of(e), in_addr + e[0], e[3] & 0xFFFF);
+        }
+        noc_async_read_barrier();
+        if (mode == 5) {
+            const uint32_t lo = t[4];
+            const volatile tt_l1_ptr uint32_t* last = t + 4 * n_in;
+            const uint32_t hi = last[0] + (last[3] & 0xFFFF);
+            noc_async_write(in_addr + lo, get_noc_addr(root & 0xFF, root >> 8, in_addr + lo), hi - lo);
+            noc_async_write_barrier();
+            noc_semaphore_inc(get_noc_addr(root & 0xFF, root >> 8, get_semaphore(1)), 1);
+            noc_semaphore_wait(sem, 1);
+            noc_semaphore_set(sem, 0);
+            noc_async_read(get_noc_addr(root & 0xFF, root >> 8, in_addr), in_addr, in_bytes);
+            noc_async_read_barrier();
+        } else {
+            noc_semaphore_wait(sem, others);
+            noc_semaphore_set(sem, 0);
+            const volatile tt_l1_ptr uint32_t* peers = t + t[3];
+            for (uint32_t i = 0; i < others; i++) {
+                noc_semaphore_inc(get_noc_addr(peers[i] & 0xFF, peers[i] >> 8, get_semaphore(1)), 1);
+            }
+            noc_async_atomic_barrier();
+        }
+    } else if (mode == 3) {
         noc_semaphore_inc(get_noc_addr(root & 0xFF, root >> 8, get_semaphore(1)), 1);
         noc_semaphore_wait(sem, 1);
         noc_semaphore_set(sem, 0);
@@ -248,7 +291,8 @@ void kernel_main() {
     }));
 
     constexpr uint32_t per_split = num_subblocks_k / split;
-    constexpr uint32_t in1_base = get_named_compile_time_arg_val("in1_base_shifted");
+    const uint32_t scratch = get_common_arg_val<uint32_t>(2);
+    const uint32_t in1_base = get_common_arg_val<uint32_t>(3);
     constexpr uint32_t slot_size = (cb_in1_size_bytes / 3) >> 4;
     constexpr uint32_t zero_addr = 812;
     uint32_t slot = 0;
