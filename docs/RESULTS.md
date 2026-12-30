@@ -4,6 +4,7 @@ Measured December 28–29, 2026 on a Blackhole P150a (firmware 19.15.0, tt-kmd 2
 
 ## Summary
 
+- **Speculative decoding (real 70B `r5_cal` `M=4` + 8B `r5_cal` draft on one P150a):** both models fit simultaneously on card 0 in **31.01 / 31.71 GiB** DRAM and lift real Llama-3.3-70B decode past the 512 GB/s single-token bandwidth ceiling (~15.5 tok/s) from 14.76 to **20.80 tok/s** suite mean (**70.9%** acceptance rate, **3.08** tokens/verify step, up to **24.90 tok/s** on JSON and **22.27 tok/s** on math; **17.32 tok/s** on WikiText continuation) with **256/256 (100%) bit-identical** greedy output vs non-speculative 70B, zero weight repack, and zero thermal trips.
 - **Real 80-layer `r6_70b` (3.56 bpw) on card 0:** WikiText perplexity dropped from 12.13 to **10.22** on card 0 (CPU streaming eval: **10.31** vs `r5_cal` 12.33 and BF16 **6.73**), held-out perplexity dropped from 21.52 to **19.80**, KL vs BF16 dropped 30% (0.535 → **0.375**), and top-1 agreement vs BF16 rose from 77.7% to **82.7%**. Runs on card 0 at **13.20 tok/s** mean (69.34 ms median, 69.61 ms on-card trace, **501 GB/s** on `gate+up`, **498 GB/s** on `down`) in **29.79 GiB** of 31.58 GiB DRAM, matching the CPU reference on **64/64** checked next tokens (PCC > 0.99919) with zero thermal trips.
 - **Faster decode kernel:** dropping the round-robin DRAM read handoff and parallelizing the attention gather raised real Llama-3.3-70B decode on card 0 from 12.73 to **14.76 tok/s** (median 64.94 ms/token, 64.33 ms on-card trace) with bit-identical logits and no repack. 8B `r5_cal` rose from 87.9 to **93.3 tok/s** (median 9.21 ms/token).
 - **Real Llama-3.3-70B-Instruct on one P150a:** all 80 layers were packed with `r5_cal` at 3.30 bpw (30.47 GB with BFP8 embeddings and lm_head). On card 0 the real model generates text at **12.73 tok/s** (78.55 ms/token) in **27.72 GiB** and matches the CPU reference on 64 of 64 checked next tokens. It scores **12.13** WikiText perplexity and **21.52** held-out perplexity, and its samples answer the math, code and JSON prompts correctly.
@@ -871,6 +872,21 @@ All 256 generated tokens and every logit are bit-identical to the earlier run, s
 All 256 tokens match the earlier 8B run, DRAM is unchanged at 3.29 GiB, and there were no thermal trips.
 
 Both new runs shared the host with a background 70B packing job, which added occasional host stalls (one 8B token took 115 ms). The mean figures include those stalls; the median and the on-card trace are closer to the kernel's own speed.
+
+## Speculative decoding on one P150a: 70B `M=4` verify + 8B draft
+
+Because the independent-streaming kernel already reaches **497 GB/s** of P150a's 512 GB/s GDDR6 bandwidth, single-token (`M=1`) decode of 70B `r5_cal` hits a physical ceiling near 15.5 tok/s. Blackhole's `_llk_math_custom_mm_` natively supports multi-row `Tile([M, 32])` inputs for `M ∈ {1, 2, 4}` with `DefaultSplitAcc`, amortizing one DRAM weight read across `M=4` tokens at virtually identical matmul latency (`gate+up`: 453.7 vs 451.0 µs, `down`: 240.9 vs 243.2 µs, `min_pcc = 0.999992`) and zero weight repack.
+
+Both real 80-layer Llama-3.3-70B `r5_cal` (`M=4` verifier, 27.72 GiB) and real 32-layer Llama-3.1-8B `r5_cal` (`M=1` draft, 3.29 GiB) fit simultaneously on Card 0 in **31.01 / 31.71 GiB** usable DRAM (sharing `cb1` and L1 metadata `scratch`). On each step the 8B draft proposes `k=3` tokens (`9.20 ms`/token trace) and the 70B verifies all 4 tokens in one batched forward pass (`105.11 ms` trace).
+
+| Prompt (64 tokens, Card 0) | Non-spec `M=1` | Spec `M=4` (8B draft) | Acceptance | Tok / step | Bit-identical to `M=1` |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `factual` | 14.76 tok/s (mean) | **18.78 tok/s** | 61.2% (41/67) | 2.78 | **64/64** |
+| `math` | 14.76 tok/s (mean) | **22.27 tok/s** | 78.9% (45/57) | 3.37 | **64/64** |
+| `code` | 14.76 tok/s (mean) | **18.50 tok/s** | 57.1% (40/70) | 2.67 | **64/64** |
+| `json` | 14.76 tok/s (mean) | **24.90 tok/s** | 94.0% (47/50) | 3.76 | **64/64** |
+| **4-prompt suite** | **14.76 tok/s** | **20.80 tok/s** | **70.9%** | **3.08** | **256/256 (100%)** |
+| `wikitext` (64-tok cont.) | — | **17.32 tok/s** | 59.4% (41/69) | 2.78 | — |
 
 ## `r6_70b`: a 3.56 bpw 70B layout
 

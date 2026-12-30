@@ -2,8 +2,10 @@
 // TinyTens flat residual-add + RMSNorm on one core, then broadcast to every matmul core.
 //
 // CB 0: residual in   CB 1: delta   CB 2: residual out (h + delta)
-// CB 3: gamma         CB 4: normalised output (the root core's matmul input)
+// CB 3: gamma         CB 4: normalised output (the root core's matmul input, or a temp vector when TT_ROW_SCATTER)
 // With TT_ADD the residual is updated first; otherwise CB 0 is normalised directly.
+// With TT_ROW_SCATTER the normalised vector is scattered into row `row` of an M-row Tile([M, 32]) buffer
+// at `out` on the root core, and broadcast to peers when `do_bcast` is non-zero.
 
 #include "models/demos/deepseek_v3_b1/unified_kernels/kernel_op_api.hpp"
 #include "models/demos/deepseek_v3_b1/unified_kernels/kernel_utils.hpp"
@@ -29,11 +31,41 @@ void kernel_main() {
     const uint32_t table = get_common_arg_val<uint32_t>(1);
     const uint32_t n = get_common_arg_val<uint32_t>(2);
     cb_wait_front(4, NT);
+#if defined(TT_ROW_SCATTER)
+    const uint32_t tmp = get_common_arg_val<uint32_t>(3);
+    const uint32_t M = get_common_arg_val<uint32_t>(4);
+    const uint32_t row = get_common_arg_val<uint32_t>(5);
+    const uint32_t do_bcast = get_common_arg_val<uint32_t>(6);
+    constexpr uint32_t NH = NT * 64;  // H / 16 half-tiles of 32 bytes (8 uint32 words)
+    const volatile tt_l1_ptr uint32_t* src = reinterpret_cast<const volatile tt_l1_ptr uint32_t*>(tmp);
+    volatile tt_l1_ptr uint32_t* dst = reinterpret_cast<volatile tt_l1_ptr uint32_t*>(out);
+    for (uint32_t j = 0; j < NH; j++) {
+        const uint32_t d = (j * M + row) * 8;
+        const uint32_t s = j * 8;
+        dst[d + 0] = src[s + 0];
+        dst[d + 1] = src[s + 1];
+        dst[d + 2] = src[s + 2];
+        dst[d + 3] = src[s + 3];
+        dst[d + 4] = src[s + 4];
+        dst[d + 5] = src[s + 5];
+        dst[d + 6] = src[s + 6];
+        dst[d + 7] = src[s + 7];
+    }
+    if (do_bcast) {
+        const volatile tt_l1_ptr uint32_t* peers = reinterpret_cast<const volatile tt_l1_ptr uint32_t*>(table);
+        const uint32_t nbytes = M * NT * 2048;
+        for (uint32_t i = 0; i < n; i++) {
+            noc_async_write(out, get_noc_addr(peers[i] & 0xFF, peers[i] >> 8, out), nbytes);
+        }
+        noc_async_write_barrier();
+    }
+#else
     const volatile tt_l1_ptr uint32_t* peers = reinterpret_cast<const volatile tt_l1_ptr uint32_t*>(table);
     for (uint32_t i = 0; i < n; i++) {
         noc_async_write(out, get_noc_addr(peers[i] & 0xFF, peers[i] >> 8, out), NT * 2048);
     }
     noc_async_write_barrier();
+#endif
     cb_pop_front(4, NT);
 #elif defined(COMPILE_FOR_TRISC)
     deepseek_compute_kernel_init();

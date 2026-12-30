@@ -23,6 +23,7 @@ _Updated December 29, 2026. Full tables, methodology and samples are in [`docs/R
 
 | Area | Result |
 | :--- | :--- |
+| **Speculative 70B on one P150a (70B `M=4` + 8B draft)** | **20.80 tok/s** suite mean (up to **24.90 tok/s** JSON, **22.27 tok/s** math; **17.32 tok/s** WikiText), **70.9%** acceptance, **3.08** tok/step, **256/256** bit-identical to `M=1`, both models resident in **31.01 / 31.71 GiB** DRAM, 0 thermal trips |
 | **Real Llama-3.3-70B on one P150a** | **14.76 tok/s** (67.77 ms/token mean, 64.94 ms median) with real `r5_cal` weights in 27.72 GiB, up from 12.73 tok/s with bit-identical logits; 64/64 checked next tokens match CPU |
 | **Decode kernel bandwidth** | Independent DRAM streaming lifts the 70B body matmuls from 419 to **497 GB/s** of 512 GB/s |
 | **Real Llama-3.3-70B on card 1** | **12.71 tok/s** with the earlier kernel (78.67 ms/token) with the same real weights, generating the same 256 tokens as card 0 |

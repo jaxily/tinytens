@@ -129,7 +129,7 @@ class Fused:
                     rt = self.ra
                 else:
                     args = [i, 1, self.tab.buffer_address(), g.a.buffer_address(), g.o.buffer_address(),
-                            self.root, g.K * 2, len(g.cores) - 1, *key[2:]]
+                            self.root, getattr(g, "M", 1) * g.K * 2, len(g.cores) - 1, *key[2:]]
                 ks.append(ttnn.KernelDescriptor(kernel_source=kd.kernel_source, source_type=kd.source_type,
                                                 core_ranges=kd.core_ranges, compile_time_args=kd.compile_time_args,
                                                 named_compile_time_args=kd.named_compile_time_args, defines=kd.defines,
@@ -180,6 +180,8 @@ class FlatNorm:
                                    layout=ttnn.ROW_MAJOR_LAYOUT, device=self.dev, memory_config=cfg)
         self.n = len(peers)
         self.targs = [float_to_uint32(eps), float_to_uint32(1.0 / math.sqrt(H))]
+        self.M = getattr(geo, "M", 1)
+        self.tmp = self.vec() if self.M > 1 else None
         self.cache = {}
 
     def vec(self, v=None):
@@ -195,15 +197,16 @@ class FlatNorm:
         self.gstage = self.vec()
         return [("dram", i * H * 2) for i in range(len(vs))]
 
-    def __call__(self, h, gamma, delta=None, h2=None):
+    def __call__(self, h, gamma, delta=None, h2=None, row=None, bcast=True):
         goff = None
         if isinstance(gamma, tuple):
             goff, gamma = gamma[1], self.gstage
-        key = tuple(t.buffer_address() for t in (h, gamma, delta, h2) if t is not None) + (goff,)
+        key = tuple(t.buffer_address() for t in (h, gamma, delta, h2) if t is not None) + (goff, row, bcast)
         prog = self.cache.get(key)
         if prog is None:
             nt = self.nt
-            cbs = [flat_cb(0, h, nt), flat_cb(3, gamma, nt), flat_cb(4, self.geo.a, nt)]
+            cb4_t = self.tmp if row is not None else self.geo.a
+            cbs = [flat_cb(0, h, nt), flat_cb(3, gamma, nt), flat_cb(4, cb4_t, nt)]
             defines = []
             if delta is not None:
                 cbs += [flat_cb(1, delta, nt), flat_cb(2, h2, nt)]
@@ -213,18 +216,24 @@ class FlatNorm:
             if goff is not None:
                 defines = defines + [("TT_GAMMA_DRAM", "1")]
                 ncr = [self.gtab.buffer_address(), goff, gamma.buffer_address()]
+            bargs = [self.geo.a.buffer_address(), self.tab.buffer_address(), self.n]
+            if row is not None:
+                defines = defines + [("TT_ROW_SCATTER", "1")]
+                bargs += [self.tmp.buffer_address(), self.M, row, int(bcast)]
             ct = [("nt", nt), ("fp32", int(self.fp32))]
             uk = UnifiedKernelDescriptor(
                 ncrisc_common_runtime_args=ncr,
                 kernel_source=NORM_KERNEL, core_ranges=self.grid,
                 ncrisc_named_compile_time_args=ct, brisc_named_compile_time_args=ct, trisc_named_compile_time_args=ct,
-                brisc_common_runtime_args=[self.geo.a.buffer_address(), self.tab.buffer_address(), self.n],
+                brisc_common_runtime_args=bargs,
                 trisc_common_runtime_args=self.targs,
                 trisc_compute_config=ttnn.ComputeConfigDescriptor(math_fidelity=self.fidelity, math_approx_mode=False,
                                                                   fp32_dest_acc_en=self.fp32, dst_full_sync_en=self.fp32),
                 defines=defines)
             prog = self.cache[key] = ttnn.ProgramDescriptor(kernels=uk.get_kernel_descriptors().kernels, cbs=cbs, semaphores=[])
         io = [h, gamma, self.tab] + ([delta, h2] if delta is not None else []) + [self.geo.a]
+        if row is not None:
+            io.append(self.tmp)
         if goff is not None:
             io.append(self.gtab)
         ttnn.generic_op(io, prog)
