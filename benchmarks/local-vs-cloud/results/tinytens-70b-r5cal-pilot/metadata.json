@@ -1,0 +1,84 @@
+{
+  "recipe": "r5_cal",
+  "weights": "weights/llama70b_real",
+  "device": "1",
+  "hardware": "Tenstorrent Blackhole P150a, card 1 (PCIe Gen4 x1)",
+  "decoding": "greedy",
+  "max_new_tokens": 1024,
+  "max_context": 1536,
+  "chat_template": "model tokenizer chat template, date_string=29 Dec 2026, no custom system prompt",
+  "prompt_provenance": "reconstructed",
+  "prompts_sha256": "127ea74a1d4f760d77ee1e931a80f3d0af1017ce0981c39bc05bb5a48c406eea",
+  "runner_sha256": "ed99ed865364d28113d73ac75a731cbdfa1596eeac425fb3a89592828fcb6764",
+  "started_at": "2026-12-29T19:43:38-0800",
+  "available_ram_before_kib": 9211588,
+  "thermal_before": {
+    "tenstorrent!1": 0
+  },
+  "resource_limits": {
+    "nice": 10,
+    "OMP_NUM_THREADS": "2",
+    "torch_threads": 2
+  },
+  "status": "completed",
+  "packed": {
+    "repo": "unsloth/Llama-3.3-70B-Instruct",
+    "rev": "main",
+    "recipe": "r5_cal",
+    "layers": 80,
+    "target_bpw": 3.3,
+    "head_fmt": "bfp8"
+  },
+  "open_devices": [
+    "/dev/tenstorrent/1"
+  ],
+  "load_and_warmup_seconds": 151.25869186400087,
+  "dram_bytes": 30178167296,
+  "kv_bytes": 524419072,
+  "dram_total": 33910295552,
+  "checks": [
+    {
+      "group": "qkv",
+      "layer": 0,
+      "pcc": 0.9999948917286223,
+      "rel_err": 0.0055937268771231174
+    },
+    {
+      "group": "o",
+      "layer": 0,
+      "pcc": 0.9999921694040459,
+      "rel_err": 0.005833550821989775
+    },
+    {
+      "group": "gu",
+      "layer": 0,
+      "pcc": 0.9999925818156341,
+      "rel_err": 0.00568067841231823
+    },
+    {
+      "group": "down",
+      "layer": 0,
+      "pcc": 0.9999952532797489,
+      "rel_err": 0.005587958265095949
+    }
+  ],
+  "peak_host_rss_bytes": 3444707328,
+  "thermal_after": {
+    "tenstorrent!1": 0
+  },
+  "ended_at": "2026-12-29T19:50:42-0800",
+  "run_id": "tinytens-70b-r5cal-pilot",
+  "arm": "L70",
+  "base_sha": "cbda140a20c98f6f10dce89ea4eca63739e0b0e1",
+  "cloud_baseline": "../gpt-6.2-sol-medium-pilot/RESULTS.md",
+  "passed": 2,
+  "attempted": 5,
+  "aggregate_decode_tokens_per_second": 14.32768096941716,
+  "total_answer_seconds": 267.68088195100427,
+  "median_answer_seconds": 58.73834374299622,
+  "power_wh": null,
+  "local_cost_usd": null,
+  "cloud_latency": null,
+  "cloud_tokens": null,
+  "monitoring_note": "Supervisor exited with a /proc permission error during final shutdown, after all answers and the completed result were saved."
+}

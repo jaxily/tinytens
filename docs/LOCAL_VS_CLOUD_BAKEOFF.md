@@ -140,3 +140,23 @@ Summary table: arm, passed/attempted, pass rate, successful tasks/hour, median t
 8. Commit sanitized artifacts and provide links/SHAs; do not claim cloud/H100 parity until evidence supports it.
 
 No benchmark has been run or claimed by this protocol commit.
+
+<!-- local-70b-pilot-scorecard:start -->
+## Standalone pilot scorecard (2026-12-29)
+
+Local models ran on Card 1 only. The original cloud prompts were not saved; local prompts were reconstructed from the recorded cloud pilot, so this is an indicative comparison. These tasks did not use Graphify or agent tools.
+
+| Task | Local r5_cal (3.30 bpw) | GPT-6.2 Sol Medium |
+|---|---|---|
+| 1. merge_intervals coding | Fail — 14.52 tok/s, 61.6 s | Pass |
+| 2. add_item debugging | Pass — 14.76 tok/s, 47.7 s | Pass |
+| 3. Server A/B electricity math | Partial — 13.88 tok/s, 83.3 s | Pass |
+| 4. Property NOI JSON | Pass — 15.06 tok/s, 16.4 s | Pass |
+| 5. Dual-P150a architecture | Partial — 14.37 tok/s, 58.7 s | Pass |
+| **Full passes** | **2/5** | **5/5** |
+
+See the detailed reports for verbatim answers. Cloud timing was not measured. These pilot results do not score the official 50-task suite.
+
+- [r5_cal (3.30 bpw): full results and raw outputs](../benchmarks/local-vs-cloud/results/tinytens-70b-r5cal-pilot/RESULTS.md) — aggregate decode 14.33 tok/s; 267.7 s for five answers, excluding loading.
+- [GPT-6.2 Sol Medium baseline](../benchmarks/local-vs-cloud/results/gpt-6.2-sol-medium-pilot/RESULTS.md)
+<!-- local-70b-pilot-scorecard:end -->

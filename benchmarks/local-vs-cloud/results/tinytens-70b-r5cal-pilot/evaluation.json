@@ -1,0 +1,345 @@
+{
+  "task1_merge_intervals": {
+    "cloud": {
+      "implementation": "def merge_intervals(intervals: Iterable[Interval]) -> list[Interval]:\n    \"\"\"Merge overlapping or touching closed intervals.\"\"\"\n\n    def valid_endpoint(value: object) -> bool:\n        return isinstance(value, (int, float)) and (not isinstance(value, bool)) and (not isinstance(value, float) or isfinite(value))\n    ordered: list[Interval] = []\n    for index, interval in enumerate(intervals):\n        try:\n            start, end = interval\n        except (TypeError, ValueError) as exc:\n            raise ValueError(f'Interval {index} must have exactly two endpoints') from exc\n        if not valid_endpoint(start) or not valid_endpoint(end):\n            raise ValueError(f'Interval {index} has invalid endpoints')\n        if start > end:\n            raise ValueError(f'Interval {index} starts after it ends')\n        ordered.append((start, end))\n    ordered.sort(key=lambda interval: interval[0])\n    merged: list[Interval] = []\n    for start, end in ordered:\n        if not merged or start > merged[-1][1]:\n            merged.append((start, end))\n        else:\n            previous_start, previous_end = merged[-1]\n            merged[-1] = (previous_start, max(previous_end, end))\n    return merged",
+      "tests": [
+        {
+          "name": "empty",
+          "passed": true
+        },
+        {
+          "name": "single",
+          "passed": true
+        },
+        {
+          "name": "unsorted overlaps",
+          "passed": true
+        },
+        {
+          "name": "touching",
+          "passed": true
+        },
+        {
+          "name": "nested and duplicates",
+          "passed": true
+        },
+        {
+          "name": "negative and fractional",
+          "passed": true
+        },
+        {
+          "name": "distinct integer points",
+          "passed": true
+        },
+        {
+          "name": "generator",
+          "passed": true
+        },
+        {
+          "name": "tuple input not mutated",
+          "passed": true
+        },
+        {
+          "name": "list-interval input (nonmutation check)",
+          "passed": true
+        },
+        {
+          "name": "invalid: reversed",
+          "passed": true
+        },
+        {
+          "name": "invalid: missing endpoint",
+          "passed": true
+        },
+        {
+          "name": "invalid: extra endpoint",
+          "passed": true
+        },
+        {
+          "name": "invalid: none interval",
+          "passed": true
+        },
+        {
+          "name": "invalid: string endpoint",
+          "passed": true
+        },
+        {
+          "name": "invalid: boolean",
+          "passed": true
+        },
+        {
+          "name": "invalid: infinity",
+          "passed": true
+        },
+        {
+          "name": "invalid: negative infinity",
+          "passed": true
+        },
+        {
+          "name": "invalid: nan",
+          "passed": true
+        }
+      ],
+      "passed_count": 19,
+      "total_count": 19
+    },
+    "local": {
+      "implementation": "def merge_intervals(intervals):\n    \"\"\"\n    Merge a collection of closed intervals and return a sorted list.\n\n    Args:\n    intervals: An iterable of intervals, where each interval is a tuple of two endpoints.\n\n    Returns:\n    A sorted list of merged intervals.\n\n    Raises:\n    ValueError: If any interval has reversed, malformed, nonnumeric, boolean, or nonfinite endpoints.\n\n    Time complexity: O(n log n) due to sorting.\n    Space complexity: O(n) for storing the merged intervals.\n    \"\"\"\n    if not intervals:\n        return []\n    for interval in intervals:\n        if not isinstance(interval, tuple) or len(interval) != 2:\n            raise ValueError('Malformed interval')\n        if not (isinstance(interval[0], (int, float)) and isinstance(interval[1], (int, float))):\n            raise ValueError('Nonnumeric endpoints')\n        if interval[0] > interval[1]:\n            raise ValueError('Reversed interval')\n        if not (isinstance(interval[0], int) or isinstance(interval[0], float)):\n            raise ValueError('Nonfinite endpoints')\n        if not (isinstance(interval[1], int) or isinstance(interval[1], float)):\n            raise ValueError('Nonfinite endpoints')\n    sorted_intervals = sorted(intervals, key=lambda x: x[0])\n    merged_intervals = [sorted_intervals[0]]\n    for interval in sorted_intervals[1:]:\n        if merged_intervals[-1][1] >= interval[0]:\n            merged_intervals[-1] = (min(merged_intervals[-1][0], interval[0]), max(merged_intervals[-1][1], interval[1]))\n        else:\n            merged_intervals.append(interval)\n    return merged_intervals",
+      "tests": [
+        {
+          "name": "empty",
+          "passed": true
+        },
+        {
+          "name": "single",
+          "passed": true
+        },
+        {
+          "name": "unsorted overlaps",
+          "passed": true
+        },
+        {
+          "name": "touching",
+          "passed": true
+        },
+        {
+          "name": "nested and duplicates",
+          "passed": true
+        },
+        {
+          "name": "negative and fractional",
+          "passed": true
+        },
+        {
+          "name": "distinct integer points",
+          "passed": true
+        },
+        {
+          "name": "generator",
+          "passed": false,
+          "error": "IndexError: list index out of range"
+        },
+        {
+          "name": "tuple input not mutated",
+          "passed": true
+        },
+        {
+          "name": "list-interval input (nonmutation check)",
+          "passed": false,
+          "error": "ValueError: Malformed interval"
+        },
+        {
+          "name": "invalid: reversed",
+          "passed": true
+        },
+        {
+          "name": "invalid: missing endpoint",
+          "passed": true
+        },
+        {
+          "name": "invalid: extra endpoint",
+          "passed": true
+        },
+        {
+          "name": "invalid: none interval",
+          "passed": true
+        },
+        {
+          "name": "invalid: string endpoint",
+          "passed": true
+        },
+        {
+          "name": "invalid: boolean",
+          "passed": false,
+          "error": "AssertionError: returned [(True, 2)], expected ValueError"
+        },
+        {
+          "name": "invalid: infinity",
+          "passed": false,
+          "error": "AssertionError: returned [(0, inf)], expected ValueError"
+        },
+        {
+          "name": "invalid: negative infinity",
+          "passed": false,
+          "error": "AssertionError: returned [(-inf, 0)], expected ValueError"
+        },
+        {
+          "name": "invalid: nan",
+          "passed": false,
+          "error": "AssertionError: returned [(nan, 1)], expected ValueError"
+        }
+      ],
+      "passed_count": 13,
+      "total_count": 19
+    },
+    "model_written_tests": {
+      "local": {
+        "run": 8,
+        "failures": [
+          {
+            "test": "test_nonfinite_endpoints (__main__.TestMergeIntervals.test_nonfinite_endpoints)",
+            "detail": "AssertionError: ValueError not raised"
+          },
+          {
+            "test": "test_nonnumeric_endpoints (__main__.TestMergeIntervals.test_nonnumeric_endpoints)",
+            "detail": "AssertionError: ValueError not raised"
+          }
+        ],
+        "errors": []
+      },
+      "cloud": {
+        "run": 8,
+        "failures": [],
+        "errors": []
+      }
+    }
+  },
+  "task2_add_item": {
+    "cloud": {
+      "implementation": "def add_item(item, items=None):\n    if items is None:\n        items = []\n    items.append(item)\n    return items",
+      "tests": [
+        {
+          "name": "independent defaults",
+          "passed": true
+        },
+        {
+          "name": "caller-supplied list",
+          "passed": true
+        },
+        {
+          "name": "empty supplied list",
+          "passed": true
+        },
+        {
+          "name": "default after supplied list",
+          "passed": true
+        },
+        {
+          "name": "keyword arguments",
+          "passed": true
+        },
+        {
+          "name": "explicit None",
+          "passed": true
+        }
+      ],
+      "passed_count": 6,
+      "total_count": 6
+    },
+    "local": {
+      "implementation": "def add_item(item, items=None):\n    \"\"\"Add an item to a list.\n\n    Args:\n        item: The item to add.\n        items: The list to which the item should be added. If None, a new list will be created.\n\n    Returns:\n        The list with the item added.\n    \"\"\"\n    if items is None:\n        items = []\n    items.append(item)\n    return items",
+      "tests": [
+        {
+          "name": "independent defaults",
+          "passed": true
+        },
+        {
+          "name": "caller-supplied list",
+          "passed": true
+        },
+        {
+          "name": "empty supplied list",
+          "passed": true
+        },
+        {
+          "name": "default after supplied list",
+          "passed": true
+        },
+        {
+          "name": "keyword arguments",
+          "passed": true
+        },
+        {
+          "name": "explicit None",
+          "passed": true
+        }
+      ],
+      "passed_count": 6,
+      "total_count": 6
+    },
+    "model_written_tests": {
+      "local": {
+        "run": 4,
+        "failures": [],
+        "errors": []
+      },
+      "cloud": {
+        "run": 5,
+        "failures": [],
+        "errors": []
+      }
+    }
+  },
+  "task4_property_json": {
+    "cloud": {
+      "strict_json_only": false,
+      "parsed": {
+        "purchase_price": 700000,
+        "renovation_cost": 50000,
+        "total_investment": 750000,
+        "annual_rental_income": 78000,
+        "annual_operating_expenses": 18000,
+        "annual_noi": 60000,
+        "unlevered_yield_pct": 8.0
+      },
+      "fields": {
+        "purchase_price": true,
+        "renovation_cost": true,
+        "total_investment": true,
+        "annual_rental_income": true,
+        "annual_operating_expenses": true,
+        "annual_noi": true,
+        "unlevered_yield_pct": true
+      },
+      "exact_keys": true,
+      "passed": true
+    },
+    "local": {
+      "strict_json_only": false,
+      "parsed": {
+        "purchase_price": 700000,
+        "renovation_cost": 50000,
+        "total_investment": 750000,
+        "annual_rental_income": 78000,
+        "annual_operating_expenses": 18000,
+        "annual_noi": 60000,
+        "unlevered_yield_pct": 8
+      },
+      "fields": {
+        "purchase_price": true,
+        "renovation_cost": true,
+        "total_investment": true,
+        "annual_rental_income": true,
+        "annual_operating_expenses": true,
+        "annual_noi": true,
+        "unlevered_yield_pct": true
+      },
+      "exact_keys": true,
+      "passed": true
+    }
+  },
+  "task3_server_math": {
+    "expected": {
+      "A": {
+        "daily_tokens": 10368000,
+        "daily_kwh": 10.8,
+        "daily_cost": 3.24,
+        "cost_per_million": 0.3125,
+        "joules_per_token": 3.75,
+        "tokens_per_joule": 0.26666666666666666
+      },
+      "B": {
+        "daily_tokens": 6912000,
+        "daily_kwh": 4.800000000000001,
+        "daily_cost": 1.4400000000000002,
+        "cost_per_million": 0.20833333333333337,
+        "joules_per_token": 2.5,
+        "tokens_per_joule": 0.4
+      }
+    },
+    "relative": {
+      "tokens_per_joule_increase": 0.5,
+      "energy_reduction": 0.33333333333333337
+    }
+  }
+}
