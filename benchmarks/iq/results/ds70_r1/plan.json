@@ -119,9 +119,7 @@
       "gsm8k/test/842",
       "gsm8k/test/952",
       "gsm8k/test/925",
-      "gsm8k/test/1059",
-      "gsm8k/test/195",
-      "gsm8k/test/662"
+      "gsm8k/test/1059"
     ],
     "math": [
       "test/algebra/2080.json",
@@ -238,11 +236,7 @@
       "test/intermediate_algebra/1232.json",
       "test/counting_and_probability/765.json",
       "test/geometry/1097.json",
-      "test/algebra/2046.json",
-      "test/algebra/1529.json",
-      "test/algebra/988.json",
-      "test/counting_and_probability/23957.json",
-      "test/number_theory/914.json"
+      "test/algebra/2046.json"
     ],
     "humaneval": [
       "HumanEval/0",
@@ -340,10 +334,7 @@
       "HumanEval/92",
       "HumanEval/93",
       "HumanEval/94",
-      "HumanEval/95",
-      "HumanEval/96",
-      "HumanEval/97",
-      "HumanEval/98"
+      "HumanEval/95"
     ],
     "ifeval": [],
     "mmlu_pro": []
@@ -384,6 +375,26 @@
         "humaneval": [
           100,
           99
+        ]
+      }
+    },
+    {
+      "at": "2026-12-29T23:36:28-08:00",
+      "current": "gsm8k",
+      "projected_seconds": 26195,
+      "available_seconds": 25532,
+      "counts": {
+        "gsm8k": [
+          119,
+          117
+        ],
+        "math": [
+          119,
+          115
+        ],
+        "humaneval": [
+          99,
+          96
         ]
       }
     }
