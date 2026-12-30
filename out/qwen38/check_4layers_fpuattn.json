@@ -1,0 +1,10 @@
+{
+ "layers": 4,
+ "tokens": 12,
+ "eager_mean_rel": 0.012930121487103178,
+ "eager_max_rel": 0.01930176573575357,
+ "trace_mean_rel": 0.012930121487103178,
+ "trace_max_rel": 0.01930176573575357,
+ "eager_vs_trace_max_abs": 0.0,
+ "dram_used_gib": 1.0236353874206543
+}

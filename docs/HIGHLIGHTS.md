@@ -203,12 +203,58 @@ These pull requests to Tenstorrent's upstream projects fix model-name mapping an
 | [tenstorrent/tt-smi#296](https://github.com/tenstorrent/tt-smi/pull/296) | Read-only `--processes`, `--health` and `--topology` views | Open |
 | [tenstorrent/tt-smi#297](https://github.com/tenstorrent/tt-smi/pull/297) | Prometheus `--exporter` using sysfs | Open |
 
+## 16. Keeping Qwen3.8-27B decode fast at long context with flash-decode attention
+
+**Problem.** After the DeltaNet recurrence moved onto the FPU, the 16 gated-attention layers became the bottleneck as soon as the context grew. Each of those layers ran attention as a scalar loop on one BRISC core per query head (`qwen38_attn_q.cpp`): for every cached position it read a 512-byte DRAM page and did the dot product, softmax and weighted sum in software floating point. The cost grew linearly with context. Traced decode fell from **6.63 tok/s at 16 tokens** to **1.24 tok/s at 512** and **0.68 tok/s at 1,024**, and a GPQA answer of about 1,000 tokens took about 1,047 s (about 1.0 tok/s).
+
+**Trick.** Keep the KV cache in 32×32 tile layout and let the Tensix compute engine do the attention.
+
+- `qwen38_attn_kv_tile.cpp` runs on 4 cores, one per KV head. It applies the K RMSNorm and the 64-dimension partial RoPE, then writes the new K and V straight into tile-layout DRAM caches `[4, 1, max_len, 256]` at the position stored on the device, so the write can live inside a trace.
+- `qwen38_attn_q_pack.cpp` runs on the same 4 cores. Core *b* normalizes and rotates query heads 6b..6b+5 and packs them, with their output gates, into `[1, 4, 32, 256]` tiles.
+- `ttnn.transformer.scaled_dot_product_attention_decode` (flash decode) computes causal attention over the cache, using the current position from a device tensor. The op is written for multi-query attention, and with 24 query heads padded to 32 it grouped 8 query heads per KV head instead of 6. Treating the 4 KV heads as a batch of 4 multi-query problems, each with 6 valid query rows out of 32, gives the right grouping.
+- The default flash-decode program needed more than the 1.5 MiB of L1 for circular buffers once the cache reached 1,024 positions. `SDPAProgramConfig` with `k_chunk_size=32` fixes that.
+- The output gate (sigmoid times attention output) is done with `ttnn.sigmoid` and `ttnn.multiply` on the FPU. Doing the sigmoid in the BRISC kernel cost about 12.4 ms per layer. `qwen38_attn_gate_out.cpp` only converts the gated tiles back to row-major order.
+
+All buffers keep fixed addresses, so the whole token is still one trace. The old path is still available with `fpu_attn=False`.
+
+**Measured result (Card 0, traced, 32-token windows, `max_len` 8,192).**
+
+| Context at window start | Flash decode tok/s | ms/token | Old BRISC attention tok/s | ms/token |
+| ---: | ---: | ---: | ---: | ---: |
+| 16 | 9.304 | 107.48 | 6.633 | 150.76 |
+| 128 | 9.323 | 107.26 | 3.351 | 298.46 |
+| 256 | 9.304 | 107.49 | 2.140 | 467.35 |
+| 512 | 9.296 | 107.57 | 1.241 | 805.57 |
+| 1024 | 9.281 | 107.74 | 0.675 | 1481.87 |
+| 2048 | 9.271 | 107.87 | — | — |
+| 3072 | 9.253 | 108.08 | — | — |
+| 4096 | 9.240 | 108.22 | — | — |
+| 6144 | 9.212 | 108.56 | — | — |
+| 8000 | 9.191 | 108.80 | — | — |
+
+Flash-decode attention is nearly flat: **9.30 tok/s at 16 tokens and 9.19 tok/s at 8,000**, a drop of about 1.2% over the whole 8K range. At 1,024 tokens it is **13.7×** faster than the old attention (9.28 vs 0.675 tok/s), and at short context it is 1.40× faster (9.30 vs 6.63 tok/s). The tile caches add about 0.5 GiB, for **18.62 GiB** of card memory in total.
+
+Correctness: the 4-layer check gives a relative error of 0.0129 mean and 0.0193 max (`out/qwen38/check_4layers_fpuattn.json`), the same as the previous FPU DeltaNet path (0.0132). The 40-token greedy continuation is unchanged, and eager and traced execution produce identical results. WikiText perplexity over 128 tokens is **7.263** (`out/qwen38/decode_card_fpuattn_full.json`), versus 7.238 for the previous path and 7.122 for the packed CPU reference. Short-context traced speed over 64 tokens is 9.276 tok/s.
+
+**What transfers to Qwen3.8-Flash-Next.**
+
+- **Attention over a growing cache belongs on the compute engine.** Any attention layer that walks the KV cache with scalar RISC-V loops will slow down linearly with context. Storing K and V in tile layout and calling flash decode removes that slope. This matters more for Flash-Next if it serves long prompts, and for reasoning runs, where answers run to thousands of tokens.
+- **Map grouped-query attention onto flash decode explicitly.** Flash decode assumes multi-query grouping based on the padded head count. Laying the KV heads out as a batch, with each KV head's query heads in rows of a 32-row tile, keeps the grouping correct for any number of query heads per KV head. Check the head mapping numerically rather than trusting the shapes.
+- **Plan L1 for the longest context.** The default flash-decode circular buffers overflowed L1 at 1,024 positions. Set the K chunk size in the program config for the maximum context the model will use.
+- **Keep the cache position on the device.** A host-side index is baked into a trace. Writing new K/V with a small kernel that reads the device position, and passing the position to flash decode as a tensor, keeps one trace valid for every position.
+- **Watch the small helper kernels.** After attention moved to the FPU, a BRISC sigmoid on the output gate was the largest remaining attention cost (about 12.4 ms per layer). Elementwise math such as gates, activations and norms should run on the FPU or be fused, not on BRISC.
+- **The DeltaNet lesson carries over too.** If Flash-Next uses Gated DeltaNet layers, the FPU recurrence from section 1 applies unchanged: a fixed-size state means its cost does not grow with context.
+- **Not yet shown:** these numbers are for one card and one sequence at `M=1`. Flash-Next is a mixture-of-experts model, and its expert routing and memory layout are separate problems.
+
+Measurements: [`out/qwen38/decode_ctx_scaling.json`](../out/qwen38/decode_ctx_scaling.json), benchmark [`models/qwen38/bench_ctx_scaling.py`](../models/qwen38/bench_ctx_scaling.py).
+
 ## Summary of measured speedups
 
 | Change | Before | After | Speedup | Commits |
 | --- | ---: | ---: | ---: | --- |
 | Qwen3.8-27B DeltaNet recurrence, BRISC → Tensix FPU (48 layers) | 426.45 ms/token | 4.70 ms/token | **90.7×** | [`fcbf200`](https://github.com/jaxily/tinytens/commit/fcbf200) |
 | Qwen3.8-27B full traced decode, same change | 1.81 tok/s | 6.07–6.40 tok/s | **3.35–3.53×** | [`fcbf200`](https://github.com/jaxily/tinytens/commit/fcbf200) |
+| Qwen3.8-27B attention at 1,024 tokens, scalar BRISC → tile-cache flash decode | 0.675 tok/s | 9.281 tok/s | **13.7×** | this change |
 | Qwen3.8-27B host-reloading bring-up → final resident FPU decoder | 0.0019 tok/s | 6.07–6.40 tok/s | **about 3,200–3,400×** | [`63e2b26`](https://github.com/jaxily/tinytens/commit/63e2b26), [`b5966c9`](https://github.com/jaxily/tinytens/commit/b5966c9), [`fcbf200`](https://github.com/jaxily/tinytens/commit/fcbf200) |
 | 8B: host non-matrix ops → single on-card trace | 20.2 tok/s | 70.2 tok/s | **3.48×** | [`84081f6`](https://github.com/jaxily/tinytens/commit/84081f6) |
 | 8B: fused residual add, RMSNorm and layouts | 70.2 tok/s | 86.9 tok/s | **1.24×** | [`a4216a0`](https://github.com/jaxily/tinytens/commit/a4216a0) |

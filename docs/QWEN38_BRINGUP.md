@@ -106,3 +106,26 @@ All 64 layers (400 compressed body projections at 5.511 bpw), BFP8 `lm_head` (8 
   - **Root cause of >1e-2 rel error**: a single compressed projection (`stack_matmul_compressed.cpp` single-phase BFP4/BFP8 × BF16 Tensix FPU matmul) has `0.0144` rel L2 error (`pcc 0.999936`) even with `fp32=True` and `HiFi4`; across 64 layers (400 projections), this compounds smoothly across both DeltaNet and Gated Attention layers (layers 0–7: `0.00555` -> `0.01457`, all `cos > 0.99998`).
 - **WikiText-128 PPL** (Card 0 traced FPU path): **7.2384** (in 24.78 s) vs **7.1224** packed CPU (+1.63%) and **7.0458** BF16 (+2.73%).
 
+
+
+## Flash-Decode Attention for Long Context (30 Dec 2026)
+
+The 16 gated-attention layers now use tile-layout KV caches and `ttnn.transformer.scaled_dot_product_attention_decode` instead of the scalar BRISC attention loop (`fpu_attn=True`, the default, in `models/qwen38/decode_qwen38_card.py`). New kernels: `kernels/qwen38_attn_kv_tile.cpp` (K norm + partial RoPE, scatter K/V into tile caches), `kernels/qwen38_attn_q_pack.cpp` (Q norm + RoPE, pack Q and gates as batched MQA `[1, 4, 32, 256]`), `kernels/qwen38_attn_gate_out.cpp` (untilize). The output gate uses `ttnn.sigmoid` and `ttnn.multiply`.
+
+| Context at window start | Flash decode tok/s | ms/token | Old BRISC attention tok/s | ms/token |
+| ---: | ---: | ---: | ---: | ---: |
+| 16 | 9.304 | 107.48 | 6.633 | 150.76 |
+| 128 | 9.323 | 107.26 | 3.351 | 298.46 |
+| 256 | 9.304 | 107.49 | 2.140 | 467.35 |
+| 512 | 9.296 | 107.57 | 1.241 | 805.57 |
+| 1024 | 9.281 | 107.74 | 0.675 | 1481.87 |
+| 2048 | 9.271 | 107.87 | — | — |
+| 3072 | 9.253 | 108.08 | — | — |
+| 4096 | 9.240 | 108.22 | — | — |
+| 6144 | 9.212 | 108.56 | — | — |
+| 8000 | 9.191 | 108.80 | — | — |
+
+- 4-layer relative error: mean 0.01293, max 0.01930; eager vs trace max abs 0.0 (`out/qwen38/check_4layers_fpuattn.json`).
+- 40-token greedy continuation unchanged; short-context traced 9.276 tok/s over 64 tokens; WikiText-128 PPL 7.2633 (`out/qwen38/decode_card_fpuattn_full.json`).
+- Card DRAM 18.62 GiB at `max_len` 8,192 (old path 18.12 GiB).
+- Reproduce: `TT_VISIBLE_DEVICES=0 python models/qwen38/bench_ctx_scaling.py --paths fpu --windows 4096,6144,8000`.

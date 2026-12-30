@@ -1,0 +1,102 @@
+{
+ "note": "traced greedy decode, teacher-forced cycling token ids, windows of 32 tokens, max_len 8192, Card 0",
+ "runs": {
+  "fpu_flash_decode": [
+   {
+    "ctx_start": 16,
+    "tokens": 32,
+    "tok_s": 9.304,
+    "ms_per_tok": 107.48
+   },
+   {
+    "ctx_start": 128,
+    "tokens": 32,
+    "tok_s": 9.323,
+    "ms_per_tok": 107.26
+   },
+   {
+    "ctx_start": 256,
+    "tokens": 32,
+    "tok_s": 9.304,
+    "ms_per_tok": 107.49
+   },
+   {
+    "ctx_start": 512,
+    "tokens": 32,
+    "tok_s": 9.296,
+    "ms_per_tok": 107.57
+   },
+   {
+    "ctx_start": 1024,
+    "tokens": 32,
+    "tok_s": 9.281,
+    "ms_per_tok": 107.74
+   },
+   {
+    "ctx_start": 2048,
+    "tokens": 32,
+    "tok_s": 9.271,
+    "ms_per_tok": 107.87
+   },
+   {
+    "ctx_start": 3072,
+    "tokens": 32,
+    "tok_s": 9.253,
+    "ms_per_tok": 108.08
+   },
+   {
+    "ctx_start": 4096,
+    "tokens": 32,
+    "tok_s": 9.24,
+    "ms_per_tok": 108.22
+   },
+   {
+    "ctx_start": 6144,
+    "tokens": 32,
+    "tok_s": 9.212,
+    "ms_per_tok": 108.56
+   },
+   {
+    "ctx_start": 8000,
+    "tokens": 32,
+    "tok_s": 9.191,
+    "ms_per_tok": 108.8
+   }
+  ],
+  "brisc_scalar": [
+   {
+    "ctx_start": 16,
+    "tokens": 32,
+    "tok_s": 6.633,
+    "ms_per_tok": 150.76
+   },
+   {
+    "ctx_start": 128,
+    "tokens": 32,
+    "tok_s": 3.351,
+    "ms_per_tok": 298.46
+   },
+   {
+    "ctx_start": 256,
+    "tokens": 32,
+    "tok_s": 2.14,
+    "ms_per_tok": 467.35
+   },
+   {
+    "ctx_start": 512,
+    "tokens": 32,
+    "tok_s": 1.241,
+    "ms_per_tok": 805.57
+   },
+   {
+    "ctx_start": 1024,
+    "tokens": 32,
+    "tok_s": 0.675,
+    "ms_per_tok": 1481.87
+   }
+  ]
+ },
+ "dram_gib_fpu_flash_decode": 18.619362354278564,
+ "dram_gib_brisc_scalar": 18.119056701660156,
+ "method": "Each window times 32 consecutive traced step_argmax calls starting at ctx_start. The cache is filled by decoding up to ctx_start first. The 4096/6144/8000 windows for fpu_flash_decode were re-measured in a second run (decode_ctx_scaling_8k) that started at 4096."
+}
