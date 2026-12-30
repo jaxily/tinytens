@@ -52,7 +52,8 @@ Projected tok/s figures cover the linear weight matmuls only; the end-to-end dec
 
 ---
 
-**Local vs. cloud pilot:** [Card 1 70B r5_cal (3.30 bpw): 2/5](benchmarks/local-vs-cloud/results/tinytens-70b-r5cal-pilot/RESULTS.md) compared with GPT-6.2 Sol Medium: 5/5; see the [bakeoff scorecard](docs/LOCAL_VS_CLOUD_BAKEOFF.md#standalone-pilot-scorecard-2026-12-29). <!-- local-vs-cloud-pilot-link -->
+
+**Local vs. cloud pilot:** [Card 1 70B r5_cal (3.30 bpw): 2/5](benchmarks/local-vs-cloud/results/tinytens-70b-r5cal-pilot/RESULTS.md) · [Card 1 70B r6_70b (3.56 bpw): 2/5](benchmarks/local-vs-cloud/results/tinytens-70b-r6-pilot/RESULTS.md) compared with GPT-6.2 Sol Medium: 5/5; see the [bakeoff scorecard](docs/LOCAL_VS_CLOUD_BAKEOFF.md#standalone-pilot-scorecard-2026-12-29). <!-- local-vs-cloud-pilot-link -->
 
 ## Why TinyTens?
 

@@ -146,17 +146,18 @@ No benchmark has been run or claimed by this protocol commit.
 
 Local models ran on Card 1 only. The original cloud prompts were not saved; local prompts were reconstructed from the recorded cloud pilot, so this is an indicative comparison. These tasks did not use Graphify or agent tools.
 
-| Task | Local r5_cal (3.30 bpw) | GPT-6.2 Sol Medium |
-|---|---|---|
-| 1. merge_intervals coding | Fail — 14.52 tok/s, 61.6 s | Pass |
-| 2. add_item debugging | Pass — 14.76 tok/s, 47.7 s | Pass |
-| 3. Server A/B electricity math | Partial — 13.88 tok/s, 83.3 s | Pass |
-| 4. Property NOI JSON | Pass — 15.06 tok/s, 16.4 s | Pass |
-| 5. Dual-P150a architecture | Partial — 14.37 tok/s, 58.7 s | Pass |
-| **Full passes** | **2/5** | **5/5** |
+| Task | Local r5_cal (3.30 bpw) | Local r6_70b (3.56 bpw) | GPT-6.2 Sol Medium |
+|---|---|---|---|
+| 1. merge_intervals coding | Fail — 14.52 tok/s, 61.6 s | Fail — 11.29 tok/s, 78.2 s | Pass |
+| 2. add_item debugging | Pass — 14.76 tok/s, 47.7 s | Pass — 13.52 tok/s, 48.0 s | Pass |
+| 3. Server A/B electricity math | Partial — 13.88 tok/s, 83.3 s | Partial — 13.01 tok/s, 89.0 s | Pass |
+| 4. Property NOI JSON | Pass — 15.06 tok/s, 16.4 s | Pass — 12.90 tok/s, 19.0 s | Pass |
+| 5. Dual-P150a architecture | Partial — 14.37 tok/s, 58.7 s | Partial — 10.69 tok/s, 78.7 s | Pass |
+| **Full passes** | **2/5** | **2/5** | **5/5** |
 
 See the detailed reports for verbatim answers. Cloud timing was not measured. These pilot results do not score the official 50-task suite.
 
 - [r5_cal (3.30 bpw): full results and raw outputs](../benchmarks/local-vs-cloud/results/tinytens-70b-r5cal-pilot/RESULTS.md) — aggregate decode 14.33 tok/s; 267.7 s for five answers, excluding loading.
+- [r6_70b (3.56 bpw): full results and raw outputs](../benchmarks/local-vs-cloud/results/tinytens-70b-r6-pilot/RESULTS.md) — aggregate decode 12.06 tok/s; 313.0 s for five answers, excluding loading.
 - [GPT-6.2 Sol Medium baseline](../benchmarks/local-vs-cloud/results/gpt-6.2-sol-medium-pilot/RESULTS.md)
 <!-- local-70b-pilot-scorecard:end -->
