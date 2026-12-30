@@ -1,0 +1,77 @@
+{
+ "breakdown_ms": {
+  "rmsnorm": 6.12,
+  "delta_projs": 21.62,
+  "delta_conv": 35.45,
+  "delta_recur": 426.45,
+  "attn_projs": 6.42,
+  "attn_kv_q": 31.38,
+  "mlp": 31.07,
+  "lm_head": 2.95,
+  "argmax": 0.28,
+  "sum_ms": 561.74
+ },
+ "greedy_tokens": 40,
+ "greedy_exact_prefix_match": 40,
+ "teacher_forced_top1_agree": 40,
+ "card_text": " Berlin. The capital of Italy is Rome. The capital of Spain is Madrid. The capital of Portugal is Lisbon. The capital of Greece is Athens. The capital of Turkey is Ankara. The capital of",
+ "ref_card_weights_text": " Berlin. The capital of Italy is Rome. The capital of Spain is Madrid. The capital of Portugal is Lisbon. The capital of Greece is Athens. The capital of Turkey is Ankara. The capital of",
+ "hidden_rel_mean": 0.0352384813312228,
+ "hidden_rel_max": 0.19203089164737333,
+ "hidden_cos_min": 0.981688916683197,
+ "logits_rel_mean": 0.029245314605502327,
+ "logits_rel_max": 0.15582189917467515,
+ "logits_cos_min": 0.9927008152008057,
+ "kl_mean": 0.0008749842527322471,
+ "kl_max": 0.007165821269154549,
+ "layers_0_to_7": [
+  {
+   "layer": 0,
+   "type": "linear_attention",
+   "rel_err": 0.005554210912647604,
+   "cos": 0.9999990463256836
+  },
+  {
+   "layer": 1,
+   "type": "linear_attention",
+   "rel_err": 0.009875311849800204,
+   "cos": 0.9999966621398926
+  },
+  {
+   "layer": 2,
+   "type": "linear_attention",
+   "rel_err": 0.010075968239859647,
+   "cos": 0.9999890327453613
+  },
+  {
+   "layer": 3,
+   "type": "full_attention",
+   "rel_err": 0.010279017983993635,
+   "cos": 0.9999926090240479
+  },
+  {
+   "layer": 4,
+   "type": "linear_attention",
+   "rel_err": 0.009928024544359768,
+   "cos": 0.999993085861206
+  },
+  {
+   "layer": 5,
+   "type": "linear_attention",
+   "rel_err": 0.009337380760363365,
+   "cos": 0.9999912977218628
+  },
+  {
+   "layer": 6,
+   "type": "linear_attention",
+   "rel_err": 0.011440969741359764,
+   "cos": 0.9999852180480957
+  },
+  {
+   "layer": 7,
+   "type": "full_attention",
+   "rel_err": 0.014565955934781783,
+   "cos": 0.999984085559845
+  }
+ ]
+}
