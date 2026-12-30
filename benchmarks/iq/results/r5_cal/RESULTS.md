@@ -15,6 +15,7 @@ Reference scores were verified against [Meta's Llama-3.3-70B-Instruct model card
 | GSM8K | 248/248 | 225 | 90.7% | 86.5–93.7% | Not listed | 1 | 15.13 |
 | MMLU-Pro | 255/255 | 148 | 58.0% | 51.9–63.9% | 68.9% | 13 | 14.55 |
 | MATH-500 | 173/173 | 102 | 59.0% | 51.5–66.0% | 77.0% | 27 | 14.70 |
+| GPQA Diamond | 198/198 | 60 | 30.3% | 24.3–37.0% | 50.5% | 14 | 14.42 |
 
 ![Local benchmark scores compared with Meta BF16](../../../../assets/chart-iq-r5cal.png)
 
@@ -111,3 +112,32 @@ python3 benchmarks/iq/score_iq.py benchmarks/iq/results/r5_cal
 ```
 
 Official IFEval code is vendored unchanged; see [license](../../instruction_following_eval/LICENSE) and [upstream revision](../../instruction_following_eval/UPSTREAM_COMMIT).
+
+<!-- gpqa-diamond:start -->
+## GPQA Diamond
+
+Status: **complete**, 198/198 questions on **Card 1**. Local accuracy **30.3%** (60/198), 95% Wilson CI **24.3–37.0%**.
+Truncated answers: **14**; answers without an extracted choice: **14**; prompts with a reduced generation budget: **0**.
+
+| GPQA Diamond comparison | Accuracy |
+|---|---:|
+| Local 3.3-bit model | 30.3% |
+| Llama-3.3-70B BF16 (Meta) | 50.5% |
+| DeepSeek-R1-Distill-Llama-70B (DeepSeek paper) | 65.2% |
+| GPT-6.2 Sol (OpenAI system card) | 96.0% |
+| GPT-6.2 Sol (Epoch AI) | 96.2% |
+
+Random guessing gives 25%. Published reference scores use their authors' evaluation settings.
+
+| Domain | Correct | Accuracy |
+|---|---:|---:|
+| Biology | 9/19 | 47.4% |
+| Chemistry | 26/93 | 28.0% |
+| Physics | 25/86 | 29.1% |
+
+- Dataset: [GPQA authors' official release](https://github.com/idavidrein/gpqa), all 198 Diamond questions. Answer options shuffled with fixed seed **20261230**.
+- Zero-shot chain of thought, greedy decoding, up to **1,024 new tokens**, **4,096-token context**.
+- Letter-match scoring. Truncated answers remain in the denominator.
+- Runtime: 1 session(s); observed devices: /dev/tenstorrent/1; peak monitored host RSS 3324 MiB; Card 1 thermal trips at latest recorded check: 0; monitor stops: none.
+- [Grades](gpqa_diamond_scores.jsonl), [summary](gpqa_diamond_summary.json), [run details](gpqa_diamond_run.json), [harness](../../gpqa/README.md). Questions and free-form responses are kept local at the dataset authors' request to avoid benchmark leakage.
+<!-- gpqa-diamond:end -->

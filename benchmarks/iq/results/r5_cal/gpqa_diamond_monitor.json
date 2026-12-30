@@ -1,0 +1,15 @@
+{
+  "r5-monitor.json": {
+    "peak_process_tree_rss_mib": 3324.2,
+    "min_available_ram_mib": 18909,
+    "max_compiler_processes": 0,
+    "observed_devices": [
+      "/dev/tenstorrent/1"
+    ],
+    "stop_reason": null,
+    "thermal_before": 0,
+    "exit_code": 0,
+    "thermal_after": 0,
+    "wall_seconds": 12367.447981595993
+  }
+}
