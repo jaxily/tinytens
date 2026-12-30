@@ -1,0 +1,74 @@
+# Qwen3.8-27B: 7 AM on-card bring-up checklist
+
+Card 0, starting after the overnight IQ evaluations finish (about 07:00 PT, Dec 30, 2026).
+Companion design: `docs/QWEN38_PORT.md`. Nothing in this checklist has been run on a card yet.
+
+## 0. Release check (CPU and sysfs only)
+
+- [ ] Confirm both overnight evals have exited on their own and run `bash probes/preflight.sh` to see device holders. Do not stop or take a card from a running eval.
+- [ ] Check `/sys/class/tenstorrent/tenstorrent!0/tt_therm_trip_count`, host RAM and disk. Do not reinstall drivers or firmware.
+- [ ] Use `TT_VISIBLE_DEVICES=0 TT_METAL_HOME=/home/jake/tt-metal PYTHONPATH=/home/jake/tt-metal`, `/home/jake/tt-metal/python_env/bin/python`, at most 2 compile jobs (`TT_METAL_JOBS=2`). Stop immediately on an accelerator fault, thermal warning, non-finite output or low host RAM.
+- [ ] Check `weights/qwen38_27b_55bpw/packed.json`: `status=complete`, 64 layers, 5.511 bpw body, 18.14 GiB estimated device weights including BFP8 embedding and head.
+
+Save the following golden data on CPU before opening the card. Use the 13-token prompt from `models/qwen38/verify_hf.py` plus a generated continuation (at least 16 steps). Run layers 0-3 (three DeltaNet layers and one attention layer) and record outputs with `Qwen38Ref.forward(..., record={})`. Also save the final DeltaNet `st.S` and `st.conv` and the attention KV cache. Make two copies where practical: original BF16 weights, and dequantised weights from `models/qwen38/eval_packed_cpu.py` (`weights(ref, i, packed)`). Compare the card primarily to the dequantised copy so kernel bugs are not confused with quantisation error.
+
+Acceptance defaults below: relative L2 error `||card - ref|| / ||ref||`. FP32-like kernels: <= 1e-3. BF16 activations and compressed matmuls: <= 1e-2 per operator against the same dequantised weights, and cosine >= 0.999.
+
+## 1. Convert weights to the device layout (one layer first)
+
+`weights/qwen38_27b_55bpw/` stores only per-tile format maps (`layer{i}.fmt.safetensors`, 0 = BFP8, 1 = BFP4, tiles ordered [N/32, K/32]). It is not the bank-ordered byte format that `decode_llama_card.py` `PackedSource` reads.
+
+- [ ] Rebuild one projection from the source with its format map. Transpose [N, K] -> [K, N], transpose the tile map to match, and write bank-ordered bytes with `probes/stack_matmul.py:pack_matrix`. Use `bank_order` for ordering. Keep a Qwen-specific loader; `PackedSource` and `LlamaDecoder.Config` assume Llama (`model_type=llama`, fixed qkv/o/gu/down groups).
+- [ ] **Exponent grouping differs.** The CPU packer shares an exponent across 16 consecutive values along the input dimension K of the original [N, K] weights. The device packer uses [K, N] and groups along the last axis N. Use the stored tile choices, repack the original weights with the device packer, and measure the resulting weight error. Use `unpack_matrix` to recover the device values and compare them with the CPU emulation.
+- [ ] Pad to bank alignment: `pack_matrix` requires N divisible by `32 * banks` (256 for 8 banks). Keep `in_proj_a` and `in_proj_b` (48 outputs each) in BF16, padded to 64 rows, or fuse them with padded rows into a larger input projection. All large projections are multiples of 256.
+- [ ] Test: `unpack_bank` -> CPU matmul against `eval_packed_cpu.weights` for layer 0 `mlp.gate_proj`, layer 0 `linear_attn.in_proj_qkv` and layer 3 `self_attn.q_proj`. Convert the full model only layer by layer at load time, or convert to disk after checking that 40 GiB remains free.
+
+## 2. Reused kernels and full-attention layer
+
+Reuse from `probes/decode_llama_card.py`, `probes/decode_fused.py` and `probes/kernels/`:
+
+| Qwen operation | Existing code | Adaptation |
+|---|---|---|
+| All linear projections | `stack_matmul_compressed.cpp`, `decode_matmul.cpp`, `decode_fused.Fused` | New geometry per layer type: DeltaNet qkv 5120->10240 and z 5120->6144; attention q+gate 5120->12288, k/v 5120->1024 |
+| Input, post-attention and final RMSNorm, residual adds | `decode_norm.cpp`, `decode_fused.FlatNorm` | eps 1e-6; upload `1 + weight` |
+| Q/K norms | `FlatNorm` or ttnn RMSNorm | Per head over 256, with `1 + weight` |
+| KV cache append | `ttnn.experimental.paged_fused_update_cache` | Only layers 3, 7, ..., 63; 4 KV heads x 256 |
+| Attention decode | `ttnn.transformer.scaled_dot_product_attention_decode` | 24 Q heads / 4 KV heads, head dim 256, scale 1/16 |
+| RoPE | `LlamaDecoder.rope` -> `rotary_embedding_hf` | Apply only to the first 64 of 256 dims, theta 1e7 |
+| SwiGLU MLP | `gu`, `silu`, `down` in `LlamaDecoder.layer` | Unchanged; intermediate 17408 |
+| LM head and greedy selection | `decode_argmax.cpp`, `decode_fused.DeviceArgmax` | Vocab 248320; BFP8 head |
+| Whole-token trace | `decode_step.cpp`, `decode_bridge.cpp`, `WholeTokenStepper` | Enable last, after eager decode passes |
+
+- [ ] **2a. Matmuls.** Upload layer 0 and layer 3 projections. Feed a reference activation and compare each output with the CPU product using the unpacked device weights. Require PCC > 0.999, as `LlamaDecoder` does.
+- [ ] **2b. Norms.** Test `FlatNorm` on a 5120-wide residual, including a fused residual add, against `reference.rms_norm`. A forgotten +1 is a large, systematic error.
+- [ ] **2c. MLP.** Run layer 0 MLP against `Qwen38Ref.mlp`.
+- [ ] **2d. Gated attention (layer 3).** Split each head's 512-wide q projection into 256 query values followed by 256 gate values. Normalize q and k per head, rotate the first 64 dimensions, append to the KV cache, and compute attention. **New:** multiply the attention output elementwise by `sigmoid(gate)` before `o_proj` (start with ttnn elementwise ops). Run 16 sequential tokens and compare Q after RoPE, K and V caches, and the layer output with `Qwen38Ref.attn_step` and a full layer step. Also check that dimensions 64-255 pass through RoPE unchanged. If the built-in attention decode does not accept head dim 256 at this geometry, use separate ttnn matmul and fp32 softmax ops for the first correct run.
+
+## 3. New DeltaNet kernels, in order
+
+Build these in the following order. A first version can use ttnn elementwise ops; fuse into device kernels after correctness is established. Feed each one the inputs captured from `reference.py`.
+
+1. **Short causal convolution + SiLU.** Depthwise, 10240 channels, kernel 4, no bias. Keep the previous 3 projected inputs as `conv [10240, 3]`, zeroed at the start of a sequence. For each token, compute `silu(sum(window * conv1d.weight))` over `[conv, current]`, then shift. Test: zero history on the first token, then 16 tokens; compare the convolution output and final history with `Qwen38Ref.delta_step` split points and `DeltaState.conv`.
+2. **Decay and write gates.** `beta = sigmoid(b)`; `decay = exp(-exp(A_log) * softplus(a + dt_bias))`, 48 heads, fp32. Use numerically stable softplus (`x + log1p(exp(-x))` for large x). Test against the same expressions for real prompt values and for a from -20 to 30.
+3. **Q/K L2 norm and head mapping.** Split the convolution output into q [16, 128], k [16, 128], v [48, 128]. Normalize q and k with `x / sqrt(sum(x^2) + 1e-6)` and scale q by 1/sqrt(128). Value head h uses Q/K head `h // 3` (repeat_interleave). Test each head against the reference; check non-symmetric inputs so a tiled repeat cannot pass unnoticed.
+4. **Recurrent DeltaNet update.** One fp32 state `S [48, 128, 128]` per layer (3 MiB; 144 MiB over 48 layers). For every token:
+   `S = S * decay`; `delta = (v - S^T k) * beta`; `S = S + k outer delta`; `o = S^T q`.
+   Spread the 48 heads across cores and update S in place through fixed L1 buffers so a trace can reuse addresses. Test: start from zero and from a random nonzero state, run 64 steps with reference q/k/v/decay/beta, compare S and o at every step (relative error <= 1e-3), and confirm the state size does not grow.
+5. **Gated output norm.** Per V head: `w * o / sqrt(mean(o^2) + 1e-6) * silu(z)`, using 128-wide `linear_attn.norm.weight`. This norm multiplies by `w`, **not** `1 + w`. Test against `reference.rms_norm_gated`, then run `out_proj`.
+6. **Complete DeltaNet layer.** Run layer 0 token by token for the full prompt and compare the layer output, S and conv history with `Qwen38Ref.layer_step`. Reset the state and rerun to confirm the output repeats exactly.
+
+## 4. Stack layers and generate
+
+- [ ] Run layers 0-3 end to end (three DeltaNet layers plus one attention layer). Compare each layer's output with the recorded reference outputs.
+- [ ] Load all 64 layers, streaming one layer at a time. Start with a 2048-token KV allocation: 64 KiB per token across all 16 attention layers = 128 MiB in BF16. Record DRAM use with `stack_matmul.dram_used`; expected weights are about 18.1 GiB plus 150 MiB of DeltaNet and conv state.
+- [ ] Teacher-force the short prompt and compare logits and top-1 tokens with `eval_packed_cpu.py` packed results and the BF16 reference. Require cosine >= 0.999 on the final hidden state against the packed CPU result.
+- [ ] Greedy decode 32 tokens without a trace. Compare with the continuation in `models/qwen38/` results. If tokens diverge, check whether the reference top-2 logit gap at that position is small; otherwise bisect by layer.
+- [ ] Verify reset: run a second prompt after the first and confirm it matches a fresh run. Then test the Qwen chat template from `weights/qwen38_27b_src`.
+- [ ] Capture the whole-token trace. The DeltaNet state and conv history must have static addresses. Rerun the same 32 tokens and require identical output before and after tracing.
+
+## 5. Short benchmark and quality
+
+- [ ] Time 64 decoded tokens after warm-up and report tok/s, DRAM use and per-op breakdown. The bandwidth ceiling at 497 GB/s is about 27.5 tok/s for ~18.1 GB read per token; this is an estimate, not a measurement.
+- [ ] Run a short WikiText perplexity check and compare with the CPU packed and BF16 numbers.
+- [ ] Only after the above passes, run a GPQA Diamond subset and the Graphify repo test. Leave MTP speculative decoding and longer contexts until basic decode is verified.
+- [ ] Commit and push each verified step.
