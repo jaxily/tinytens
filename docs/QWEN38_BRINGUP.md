@@ -83,3 +83,26 @@ Card 0 only. Card 1 was not opened.
 - Layer 3 gated attention, 12 tokens: mean relative error 0.0030, max 0.0050.
 - Full 64 layers, 12-token prompt: top-1 agreement 12/12, next token " Berlin" matches the CPU reference on the same card-layout weights. Greedy continuation " Berlin. The capital" matches the known BF16 continuation. Final hidden relative error max 0.0352; logits relative error max 0.0484. This hybrid path uses ttnn.matmul on dequantised weights, the new kernels, and host RMSNorm/softmax. Its measured decode rate is 0.0019 tok/s because each token reloads and decodes every layer on the host.
 - Compressed projections: layer 0 qkv matmul PCC 0.99994, relative error 0.0144 with HiFi4 and fp32 accumulation. All 400 body projections resident in DRAM use 16.06 GiB of 31.83 GiB. One host-dispatched pass over those 400 matmuls took 0.147 s, about 6.8 tok/s if projections were the only cost. That is not a full-model decode measurement, and no whole-token trace was captured.
+
+## Resident Traced Card 0 Decode (64 layers, FPU DeltaNet)
+
+All 64 layers (400 compressed body projections at 5.511 bpw), BFP8 `lm_head` (8 chunks of 32768), and all DeltaNet/Gated-Attention states and RMSNorm gammas stay resident in Card 0 DRAM with zero per-token host weight reload (`models/qwen38/decode_qwen38_card.py`):
+
+- **Card 0 DRAM**: **17.65 GiB** used of **31.71 GiB** (**14.06 GiB** free):
+  - Compressed body projections (400 matrices, `cpb=4, sbk=32, fp32=True, HiFi4`): `16.06 GiB`
+  - BFP8 `lm_head` + `DeviceArgmax`: `1.33 GiB`
+  - States & small params (48 DeltaNet `S` [144 MiB] + conv + `in_proj_a/b` [46 MiB] + 16 Attn BF16 KV caches + RoPE + 129 RMSNorm gammas + FPU scratch): `0.25 GiB`
+- **Load time / Host RAM**: loads all 64 layers in **7.1–8.4 s**, peak host RSS **2.68 GiB**, `tt_therm_trip_count = 0`.
+- **On-device ops**: all 129 RMSNorms (`FlatNorm`), DeltaNet depthwise conv1d+SiLU (`qwen38_conv_dram.cpp`), DeltaNet `in_proj_a/b` and `[48, 128, 128]` FP32 state recurrence on Tensix FPU (`ttnn.matmul` HiFi4 `fp32_dest_acc_en=True`, bracketed by `qwen38_delta_prep.cpp` and `qwen38_delta_post.cpp`), Gated Attention Q/K RMSNorm + 64-dim partial RoPE + FP32 online-softmax decode attention (`qwen38_attn_kv.cpp`, `qwen38_attn_q.cpp`), and `DeviceArgmax`.
+- **Decode speed (M=1)**:
+  - Initial soft-float BRISC DeltaNet baseline (`e4c8b7a`): **1.92 tok/s eager** (16 tok), **1.812 tok/s traced** (64 tok, `551.89 ms/tok`; per-op profile in `out/qwen38/analyze_card_decode.json` showed `426.45 ms` / 76% in BRISC `delta_recur`, vs `68.46 ms` for all 400 compressed projections + `lm_head` + argmax + 129 RMSNorms).
+  - Upgraded Tensix FPU DeltaNet (`out/qwen38/decode_card_fpu_full.json`):
+    - **6.051 tok/s eager** (`165.26 ms/tok`) vs **6.067–6.401 tok/s traced** (`156.22–164.82 ms/tok`) over **64 tokens** (pos 12–75), with **64/64 exact eager-vs-traced token match** (`8.013 tok/s` eager over 16 tokens at pos 12–27).
+    - 4-layer check (`out/qwen38/check_4layers_fpu.json`): `eager_mean_rel = 0.01321`, `trace_mean_rel = 0.01321`, `eager_vs_trace_max_abs = 0.0`.
+- **40-token greedy match & error attribution** (`out/qwen38/analyze_card_decode.json`):
+  - **40/40 exact greedy token prefix match** and **40/40 teacher-forced top-1 agreement** vs card-layout CPU reference (`" Berlin. The capital of Italy is Rome. ... The capital of Turkey is Ankara. The capital of"`).
+  - Hidden rel L2 error: mean **0.0352**, max **0.1920**, min cosine **0.9817**.
+  - Logit rel L2 error: mean **0.0292**, max **0.1558**, min cosine **0.9927**; KL mean **0.000875**, max **0.00717**.
+  - **Root cause of >1e-2 rel error**: a single compressed projection (`stack_matmul_compressed.cpp` single-phase BFP4/BFP8 × BF16 Tensix FPU matmul) has `0.0144` rel L2 error (`pcc 0.999936`) even with `fp32=True` and `HiFi4`; across 64 layers (400 projections), this compounds smoothly across both DeltaNet and Gated Attention layers (layers 0–7: `0.00555` -> `0.01457`, all `cos > 0.99998`).
+- **WikiText-128 PPL** (Card 0 traced FPU path): **7.2384** (in 24.78 s) vs **7.1224** packed CPU (+1.63%) and **7.0458** BF16 (+2.73%).
+

@@ -38,7 +38,8 @@ from reference import PREFIX, Qwen38Ref, rms_norm  # noqa: E402
 
 KDIR = os.path.join(HERE, "kernels")
 CONV_K = os.path.join(KDIR, "qwen38_conv_dram.cpp")
-DELTA_K = os.path.join(KDIR, "qwen38_delta_dram.cpp")
+DELTA_PREP_K = os.path.join(KDIR, "qwen38_delta_prep.cpp")
+DELTA_POST_K = os.path.join(KDIR, "qwen38_delta_post.cpp")
 ATTN_KV_K = os.path.join(KDIR, "qwen38_attn_kv.cpp")
 ATTN_Q_K = os.path.join(KDIR, "qwen38_attn_q.cpp")
 
@@ -155,7 +156,7 @@ class Qwen38CardDecoder:
                     conv_ws.append(cw.reshape(32, 320 * 4))
                     aw = h.get_tensor("linear_attn.in_proj_a.weight").to(torch.bfloat16)  # [48, 5120]
                     bw = h.get_tensor("linear_attn.in_proj_b.weight").to(torch.bfloat16)  # [48, 5120]
-                    ab = torch.stack([aw, bw], dim=1).reshape(48 * 2, 5120)
+                    ab = torch.cat([aw.transpose(0, 1), bw.transpose(0, 1)], dim=1).contiguous()
                     ab_ws.append(ab)
                     al = h.get_tensor("linear_attn.A_log").float()
                     dt = h.get_tensor("linear_attn.dt_bias").float()
@@ -232,12 +233,33 @@ class Qwen38CardDecoder:
             return ttnn.from_torch(t.contiguous(), dtype=dt, layout=ttnn.ROW_MAJOR_LAYOUT,
                                    device=dev, memory_config=ttnn.DRAM_MEMORY_CONFIG)
 
+        self.fpu_ck = ttnn.init_device_compute_kernel_config(
+            dev.arch(), math_fidelity=ttnn.MathFidelity.HiFi4,
+            math_approx_mode=False, fp32_dest_acc_en=True, packer_l1_acc=False,
+        )
+        def dram_tile(t, dt):
+            return ttnn.from_torch(t.contiguous(), dtype=dt, layout=ttnn.TILE_LAYOUT,
+                                   device=dev, memory_config=ttnn.DRAM_MEMORY_CONFIG)
         if self.n_delta > 0:
             self.conv_w_dram = dram_rm(torch.cat(conv_ws, dim=0), ttnn.float32)
             self.conv_h_dram = dram_rm(torch.zeros(self.n_delta * 32, 320 * 3, dtype=torch.float32), ttnn.float32)
-            self.ab_dram = dram_rm(torch.cat(ab_ws, dim=0), ttnn.bfloat16)
+            self.ab_w_tiles = [dram_tile(ab[None, None, :, :], ttnn.bfloat16) for ab in ab_ws]
             self.dparam_dram = dram_rm(torch.cat(dparams, dim=0), ttnn.float32)
-            self.S_dram = dram_rm(torch.zeros(self.n_delta * 48 * 4, 4096, dtype=torch.float32), ttnn.float32)
+            self._zero_S_host = ttnn.from_torch(torch.zeros(1, 48, 128, 128, dtype=torch.float32),
+                                                dtype=ttnn.float32, layout=ttnn.TILE_LAYOUT)
+            self.S_tiles = [dram_tile(torch.zeros(1, 48, 128, 128, dtype=torch.float32), ttnn.float32)
+                            for _ in range(self.n_delta)]
+            self.x_tile = dram_tile(torch.zeros(1, 1, 32, 5120, dtype=torch.bfloat16), ttnn.bfloat16)
+            self.ab_out_tile = dram_tile(torch.zeros(1, 1, 32, 96, dtype=torch.float32), ttnn.float32)
+            self.q_tile = dram_tile(torch.zeros(1, 48, 32, 128, dtype=torch.float32), ttnn.float32)
+            self.k_tile = dram_tile(torch.zeros(1, 48, 32, 128, dtype=torch.float32), ttnn.float32)
+            self.v_tile = dram_tile(torch.zeros(1, 48, 32, 128, dtype=torch.float32), ttnn.float32)
+            self.kb_tile = dram_tile(torch.zeros(1, 48, 128, 32, dtype=torch.float32), ttnn.float32)
+            self.dec_tile = dram_tile(torch.zeros(1, 48, 1, 1, dtype=torch.float32), ttnn.float32)
+            self.mem_tile = dram_tile(torch.zeros(1, 48, 32, 128, dtype=torch.float32), ttnn.float32)
+            self.delta_tile = dram_tile(torch.zeros(1, 48, 32, 128, dtype=torch.float32), ttnn.float32)
+            self.upd_tile = dram_tile(torch.zeros(1, 48, 128, 128, dtype=torch.float32), ttnn.float32)
+            self.o_tile = dram_tile(torch.zeros(1, 48, 32, 128, dtype=torch.float32), ttnn.float32)
         if self.n_attn > 0:
             self.qkn_dram = dram_rm(torch.cat(qkn_ws, dim=0), ttnn.float32)
             self.kv_dram = dram_rm(torch.zeros(self.n_attn * 4 * max_len * 2, 256, dtype=torch.bfloat16), ttnn.bfloat16)
@@ -258,12 +280,11 @@ class Qwen38CardDecoder:
                                    dtype=dt, layout=ttnn.ROW_MAJOR_LAYOUT, device=dev, memory_config=mc)
 
         self.qkv_l1 = l1_rm(cores, [1, 320], ttnn.bfloat16)
-        self.conv_scr = l1_rm(cores, [1, 320 * 8], ttnn.float32)
+        self.conv_scr = l1_rm(cores, [1, 320 * 8 + 512], ttnn.float32)
         self.conv_root = l1_rm([root], [1, 10240], ttnn.float32)
         self.z_root = l1_rm([root], [1, 6144], ttnn.bfloat16)
         self.o_root = l1_rm([root], [1, 6144], ttnn.bfloat16)
-        self.S_l1 = l1_rm(self.delta_cores, [1, 16384], ttnn.float32)
-        self.ab_l1 = l1_rm(self.delta_cores, [1, 15360], ttnn.bfloat16)
+        self.S_l1 = l1_rm(self.delta_cores, [1, 6 * 1024], ttnn.float32)
         self.misc_l1 = l1_rm(self.delta_cores, [1, 768], ttnn.float32)
 
         self.qg_root = l1_rm([root], [1, 12288], ttnn.bfloat16)
@@ -320,7 +341,8 @@ class Qwen38CardDecoder:
 
     def _build_custom_progs(self):
         self.conv_progs = {}
-        self.delta_progs = {}
+        self.delta_prep_progs = {}
+        self.delta_post_progs = {}
         self.akv_progs = {}
         self.aq_progs = {}
 
@@ -334,6 +356,7 @@ class Qwen38CardDecoder:
                 common_runtime_args=[
                     self.qkv_l1.buffer_address(), self.conv_w_dram.buffer_address(), self.conv_h_dram.buffer_address(),
                     self.conv_scr.buffer_address(), self.conv_root.buffer_address(), self.root_xy, d_li,
+                    self.g_qkv.a.buffer_address(), self.x_tile.buffer_address(),
                 ],
                 config=ttnn.ReaderConfigDescriptor(),
             )
@@ -343,18 +366,30 @@ class Qwen38CardDecoder:
         for h, core in enumerate(self.delta_cores):
             ra_delta[core.x][core.y] = [h]
         for d_li in range(self.n_delta):
-            k = ttnn.KernelDescriptor(
-                kernel_source=DELTA_K, source_type=ttnn.KernelDescriptor.SourceType.FILE_PATH,
+            kp = ttnn.KernelDescriptor(
+                kernel_source=DELTA_PREP_K, source_type=ttnn.KernelDescriptor.SourceType.FILE_PATH,
                 core_ranges=self.delta_grid, compile_time_args=[], runtime_args=ra_delta,
                 common_runtime_args=[
-                    self.S_dram.buffer_address(), self.ab_dram.buffer_address(), self.dparam_dram.buffer_address(),
-                    self.g_qkv.a.buffer_address(), self.conv_root.buffer_address(), self.z_root.buffer_address(),
-                    self.o_root.buffer_address(), self.S_l1.buffer_address(), self.ab_l1.buffer_address(),
-                    self.misc_l1.buffer_address(), self.root_xy, d_li,
+                    self.ab_out_tile.buffer_address(), self.dparam_dram.buffer_address(),
+                    self.conv_root.buffer_address(),
+                    self.q_tile.buffer_address(), self.k_tile.buffer_address(), self.v_tile.buffer_address(),
+                    self.kb_tile.buffer_address(), self.dec_tile.buffer_address(),
+                    self.S_l1.buffer_address(), self.misc_l1.buffer_address(), self.root_xy, d_li,
                 ],
                 config=ttnn.ReaderConfigDescriptor(),
             )
-            self.delta_progs[d_li] = ttnn.ProgramDescriptor(kernels=[k], cbs=[], semaphores=[])
+            self.delta_prep_progs[d_li] = ttnn.ProgramDescriptor(kernels=[kp], cbs=[], semaphores=[])
+            ko = ttnn.KernelDescriptor(
+                kernel_source=DELTA_POST_K, source_type=ttnn.KernelDescriptor.SourceType.FILE_PATH,
+                core_ranges=self.delta_grid, compile_time_args=[], runtime_args=ra_delta,
+                common_runtime_args=[
+                    self.o_tile.buffer_address(), self.dparam_dram.buffer_address(),
+                    self.z_root.buffer_address(), self.o_root.buffer_address(),
+                    self.S_l1.buffer_address(), self.misc_l1.buffer_address(), self.root_xy, d_li,
+                ],
+                config=ttnn.ReaderConfigDescriptor(),
+            )
+            self.delta_post_progs[d_li] = ttnn.ProgramDescriptor(kernels=[ko], cbs=[], semaphores=[])
 
         ra_kv = ttnn.RuntimeArgs()
         for kvh, core in enumerate(self.kv_cores):
@@ -397,11 +432,22 @@ class Qwen38CardDecoder:
             d_li = self.d_map[li]
             self.f_qkv(self.st[(li, "qkv")], 0, self.qkv_l1)
             self.f_z(self.st[(li, "z")], 0, self.z_root)
-            ttnn.generic_op([self.qkv_l1, self.conv_w_dram, self.conv_h_dram, self.conv_scr, self.conv_root],
-                            self.conv_progs[d_li])
-            ttnn.generic_op([self.S_dram, self.ab_dram, self.dparam_dram, self.g_qkv.a, self.conv_root,
-                             self.z_root, self.o_root, self.S_l1, self.ab_l1, self.misc_l1],
-                            self.delta_progs[d_li])
+            ttnn.generic_op([self.qkv_l1, self.conv_w_dram, self.conv_h_dram, self.conv_scr, self.conv_root,
+                             self.g_qkv.a, self.x_tile], self.conv_progs[d_li])
+            ttnn.matmul(self.x_tile, self.ab_w_tiles[d_li], compute_kernel_config=self.fpu_ck,
+                        optional_output_tensor=self.ab_out_tile)
+            ttnn.generic_op([self.ab_out_tile, self.dparam_dram, self.conv_root,
+                             self.q_tile, self.k_tile, self.v_tile, self.kb_tile, self.dec_tile,
+                             self.S_l1, self.misc_l1], self.delta_prep_progs[d_li])
+            S_t = self.S_tiles[d_li]
+            ttnn.mul(S_t, self.dec_tile, output_tensor=S_t)
+            ttnn.matmul(self.k_tile, S_t, compute_kernel_config=self.fpu_ck, optional_output_tensor=self.mem_tile)
+            ttnn.sub(self.v_tile, self.mem_tile, output_tensor=self.delta_tile)
+            ttnn.matmul(self.kb_tile, self.delta_tile, compute_kernel_config=self.fpu_ck, optional_output_tensor=self.upd_tile)
+            ttnn.add(S_t, self.upd_tile, output_tensor=S_t)
+            ttnn.matmul(self.q_tile, S_t, compute_kernel_config=self.fpu_ck, optional_output_tensor=self.o_tile)
+            ttnn.generic_op([self.o_tile, self.dparam_dram, self.z_root, self.o_root,
+                             self.S_l1, self.misc_l1], self.delta_post_progs[d_li])
             self.f_out(self.st[(li, "out")], 0, self.o_root, self.fd)
         else:
             a_li = self.a_map[li]
@@ -439,9 +485,8 @@ class Qwen38CardDecoder:
             z_ch = ttnn.from_torch(torch.zeros(self.n_delta * 32, 320 * 3, dtype=torch.float32),
                                    dtype=ttnn.float32, layout=ttnn.ROW_MAJOR_LAYOUT)
             ttnn.copy_host_to_device_tensor(z_ch, self.conv_h_dram)
-            z_s = ttnn.from_torch(torch.zeros(self.n_delta * 48 * 4, 4096, dtype=torch.float32),
-                                  dtype=ttnn.float32, layout=ttnn.ROW_MAJOR_LAYOUT)
-            ttnn.copy_host_to_device_tensor(z_s, self.S_dram)
+            for S_t in self.S_tiles:
+                ttnn.copy_host_to_device_tensor(self._zero_S_host, S_t)
         ttnn.synchronize_device(self.dev)
 
     def capture_traces(self):
