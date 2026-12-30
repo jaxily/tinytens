@@ -23,7 +23,7 @@ from bfp import FMT_INDEX, pcc  # noqa: E402
 from decode_8b_card import (  # noqa: E402
     GROUPS, STOP, Staging, capture, check_thermal, fuse, shard_cfg, thermal, tile_off, trace_ms,
 )
-from decode_fused import FlatNorm, Fused  # noqa: E402
+from decode_fused import DeviceArgmax, FlatNorm, Fused  # noqa: E402
 from decode_llama_card import (  # noqa: E402
     Config, HeadStack, LlamaDecoder, PackedSource, SavedSource, load_tokenizer, reference,
 )
@@ -199,7 +199,6 @@ class MultiRowLlamaDecoder:
         dmc = shard_cfg(cores, [32 * M, 32])
         self.gate = zeros((1, 1, 32 * M, 32 * nc), dmc)
         self.up = zeros((1, 1, 32 * M, 32 * nc), dmc)
-        self.act = zeros((1, 1, 32 * M, 32 * nc), dmc)
 
         L = self.L = args.max_len
         kdt = ttnn.bfloat8_b if args.kv_bfp8 else ttnn.bfloat16
@@ -259,45 +258,17 @@ class MultiRowLlamaDecoder:
         assert per * nc == len(att)
         self.f_o = Fused(self.geo["o"], [att[c * per:(c + 1) * per] for c in range(nc)], scatter_fd(M), split_gather=True)
 
-        n_i = per_i // 16
-        gu_outs = []
-        for c in range(nc):
-            e = []
-            for j in range(n_i):
-                for r in range(M):
-                    e.append(((j * M + r) * 32, cores[c], r * 2048 + j * 32, 32, 0))
-            for j in range(n_i):
-                for r in range(M):
-                    e.append((((n_i + j) * M + r) * 32, cores[c], r * 2048 + j * 32, 32, 1))
-            gu_outs.append(e)
-        self.f_gu = Fused(self.geo["gu"], None, gu_outs)
-
-        dn_ins = []
-        for c in range(nc):
-            e = []
-            for j in range(n_i):
-                for r in range(M):
-                    e.append((((c * n_i + j) * M + r) * 32, cores[c], r * 2048 + j * 32, 32, 0))
-            dn_ins.append(e)
-        self.f_dn = Fused(self.geo["down"], dn_ins, scatter_fd(1), split_gather=True)
+        nb_gu = M * per_i * 2
+        self.f_gu = Fused(self.geo["gu"], None, [[(0, cores[c], 0, nb_gu, 0), (nb_gu, cores[c], 0, nb_gu, 1)] for c in range(nc)])
+        self.f_dn = Fused(self.geo["down"], [[(c * nb_gu, cores[c], 0, nb_gu, 0)] for c in range(nc)], scatter_fd(1), split_gather=True)
 
         per_h = self.head_chunk // nc
-        n_hc = per_h // 16
-        lmc = shard_cfg(cores, [1, per_h * nch])
-        self.logits_t = [zeros((1, per_h * nch * nc), lmc, lay=ttnn.ROW_MAJOR_LAYOUT) for _ in range(M)]
-        self.f_head = []
-        for i in range(nch):
-            he = []
-            for c in range(nc):
-                e = []
-                for j in range(n_hc):
-                    ro = (i * per_h + j * 16) * 2
-                    for r in range(M):
-                        e.append(((j * M + r) * 32, cores[c], ro, 32, r))
-                he.append(e)
-            self.f_head.append(Fused(gh, None, he))
-
-        self.s_logits = [Staging(t) for t in self.logits_t]
+        nb_h = M * per_h * 2
+        lmc = shard_cfg(cores, [1, M * per_h * nch])
+        self.logits_t = zeros((1, M * per_h * nch * nc), lmc, lay=ttnn.ROW_MAJOR_LAYOUT)
+        self.f_head = [Fused(gh, None, [[(0, cores[c], i * nb_h, nb_h, 0)] for c in range(nc)]) for i in range(nch)]
+        self.d_argmax = DeviceArgmax(gh, nch, per_h, cfg.V)
+        self.s_logits = Staging(self.logits_t)
         self.s_h = [Staging(t) for t in self.fh[0]]
         self.s_cos = [Staging(t) for t in self.cos_t]
         self.s_sin = [Staging(t) for t in self.sin_t]
@@ -341,14 +312,15 @@ class MultiRowLlamaDecoder:
         self.f_o(*self.st["o"][li], *a_list, *self.fd)
         self.norm_all(h0, self.g_post[li], self.fd, h1)
         self.f_gu(*self.st["gu"][li], self.gate, self.up)
-        ttnn.mul(self.gate, self.up, input_tensor_a_activations=[ttnn.UnaryOpType.SILU], output_tensor=self.act)
-        self.f_dn(*self.st["down"][li], self.act, *self.fd)
+        ttnn.mul(self.gate, self.up, input_tensor_a_activations=[ttnn.UnaryOpType.SILU], output_tensor=self.gate)
+        self.f_dn(*self.st["down"][li], self.gate, *self.fd)
 
     def lm_head(self):
         h0, h1 = self.fh
         self.norm_all(h1, self.g_f, self.fd, h0)
         for i, f in enumerate(self.f_head):
-            f(*self.head[i], *self.logits_t)
+            f(*self.head[i], self.logits_t)
+        self.d_argmax(self.logits_t)
 
     def full(self):
         for li in range(self.cfg.nl):
@@ -367,19 +339,34 @@ class MultiRowLlamaDecoder:
             self.s_sin[r].send()
             ttnn.copy_host_to_device_tensor(self.pos_h[p], self.pos_t[r])
 
-    def read_row(self, r):
-        v = self.s_logits[r].recv().view(self.nc, self.head.n, -1)
-        return v.transpose(0, 1).reshape(-1)[:self.cfg.V].float()
+    def read_all(self):
+        per_h = self.head_chunk // self.nc
+        v = self.s_logits.recv().view(self.nc, self.head.n, per_h // 16, self.M, 16)
+        # [M, nch, nc, per_h//16, 16] -> [M, V]
+        v = v.permute(3, 1, 0, 2, 4).reshape(self.M, -1)[:, :self.cfg.V].float()
+        return [v[r] for r in range(self.M)]
 
     def forward(self, tok, want_logits=True):
         out = self.forward_batch([tok], advance=1, want_logits=want_logits)
         return out[0] if want_logits else None
 
+    def forward_id(self, tok):
+        self.load_batch([tok])
+        ttnn.execute_trace(self.dev, self.t_full, cq_id=0, blocking=False)
+        self.pos += 1
+        return self.d_argmax.read_ids()[0]
+
     def forward_batch(self, toks, advance=None, want_logits=True):
         self.load_batch(toks)
         ttnn.execute_trace(self.dev, self.t_full, cq_id=0, blocking=not want_logits)
         self.pos += (len(toks) if advance is None else advance)
-        return [self.read_row(r) for r in range(len(toks))] if want_logits else None
+        return self.read_all()[:len(toks)] if want_logits else None
+
+    def forward_batch_ids(self, toks, advance=None):
+        self.load_batch(toks)
+        ttnn.execute_trace(self.dev, self.t_full, cq_id=0, blocking=False)
+        self.pos += (len(toks) if advance is None else advance)
+        return self.d_argmax.read_ids()[:len(toks)]
 
     def prefill(self, ids):
         self.pos = 0
@@ -417,15 +404,13 @@ def spec_generate(target, draft, prompt_ids, n_tokens):
             td0 = time.perf_counter()
             x = cur
             for _ in range(k):
-                dl = draft.forward(x, want_logits=True)
-                dn = int(dl.argmax())
+                dn = draft.forward_id(x)
                 d_toks.append(dn)
                 x = dn
             t_draft += time.perf_counter() - td0
         tv0 = time.perf_counter()
-        v_logits = target.forward_batch([cur, *d_toks], advance=0, want_logits=True)
+        t_toks = target.forward_batch_ids([cur, *d_toks], advance=0)
         t_verify += time.perf_counter() - tv0
-        t_toks = [int(l.argmax()) for l in v_logits]
 
         acc = 0
         emitted = [t_toks[0]]
@@ -477,7 +462,7 @@ def main():
     ap.add_argument("--draft-layout", default="weights/layout/r5_cal.npz")
     ap.add_argument("--draft-snap", default=DEFAULT_SNAP)
     ap.add_argument("--M", type=int, default=4)
-    ap.add_argument("--tokens", type=int, default=64)
+    ap.add_argument("--tokens", type=int, default=32)
     ap.add_argument("--max-len", type=int, default=256)
     ap.add_argument("--sbk", type=int, default=64)
     ap.add_argument("--kv-bfp8", action="store_true")

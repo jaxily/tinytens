@@ -33,7 +33,7 @@ from decode_8b_card import (  # noqa: E402
     GROUPS, STOP, Layout, SharedGeometry, Staging, capture, check_thermal, cpu_reference, fuse, head_table,
     shard_cfg, thermal, tile_off, trace_ms,
 )
-from decode_fused import FlatNorm, Fused  # noqa: E402
+from decode_fused import DeviceArgmax, FlatNorm, Fused, WholeTokenStepper  # noqa: E402
 from llama_stream import Llama  # noqa: E402
 
 
@@ -386,8 +386,17 @@ class LlamaDecoder:
         c, s = cfg.rope(L)
         self.cos, self.sin = c.to(torch.bfloat16), s.to(torch.bfloat16)
         self.pos = 0
-        self.dram_bytes = S.dram_used(dev)
-        self.t_full = capture(dev, self.full)
+        self.t_whole = None
+        if getattr(args, "whole_trace", False):
+            self.d_argmax = DeviceArgmax(gh, nch, per_h, cfg.V)
+            self.stepper = WholeTokenStepper(g0, self.emb, self.cos, self.sin, self.fh[0], self.cos_t, self.sin_t,
+                                             self.hc, self.pos_t, self.d_argmax, max_tokens=max(args.tokens, 64))
+            self.dram_bytes = S.dram_used(dev)
+            self.t_full = capture(dev, self.full)
+            self.t_whole = capture(dev, self.whole_step)
+        else:
+            self.dram_bytes = S.dram_used(dev)
+            self.t_full = capture(dev, self.full)
 
     def rope(self, x):
         return ttnn.experimental.rotary_embedding_hf(x, self.cos_t, self.sin_t, is_decode_mode=True, compute_kernel_config=self.rck)
@@ -428,6 +437,12 @@ class LlamaDecoder:
         for li in range(self.cfg.nl):
             self.layer(li)
         self.lm_head()
+
+    def whole_step(self):
+        self.stepper.prep()
+        self.full()
+        self.d_argmax(self.logits_t)
+        self.stepper.commit()
 
     def load(self, tok):
         p = self.pos
@@ -482,6 +497,9 @@ class LlamaDecoder:
         return out
 
     def close(self):
+        if self.t_whole is not None:
+            ttnn.release_trace(self.dev, self.t_whole)
+            self.t_whole = None
         if self.t_full is not None:
             ttnn.release_trace(self.dev, self.t_full)
             self.t_full = None
@@ -578,6 +596,7 @@ def main():
     ap.add_argument("--held-windows", type=int, default=8)
     ap.add_argument("--stop-at-eos", action="store_true")
     ap.add_argument("--save-logits", default="", help="write card logits here for an offline CPU comparison")
+    ap.add_argument("--whole-trace", action="store_true", help="run emb+RoPE+layers+lm_head+argmax+state++ in one trace with zero host syncs")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
     args.snap = args.snap or args.packed or DEFAULT_SNAP
@@ -612,22 +631,36 @@ def main():
             D.pos = 0
             for t in ids[:-1]:
                 D.forward(t, want_logits=False)
-            lg = D.forward(ids[-1])
-            seq, lgs = [], []
-            for i in range(args.tokens):
-                if not torch.isfinite(lg).all():
-                    raise SystemExit("non-finite logits")
-                lgs.append(lg.to(torch.bfloat16))
-                nxt = int(lg.argmax())
-                seq.append(nxt)
-                if args.stop_at_eos and nxt in STOP:
-                    break
-                if i + 1 < args.tokens:
-                    t1 = time.perf_counter()
-                    lg = D.forward(nxt)
-                    times.append(time.perf_counter() - t1)
-            seqs.append(seq)
-            logits.append(torch.stack(lgs).float())
+            if args.whole_trace:
+                D.stepper.set_state(ids[-1], D.pos, 0)
+                ttnn.synchronize_device(dev)
+                t1 = time.perf_counter()
+                for _ in range(args.tokens):
+                    ttnn.execute_trace(dev, D.t_whole, cq_id=0, blocking=False)
+                ttnn.synchronize_device(dev)
+                dt = time.perf_counter() - t1
+                seq = D.stepper.read_out(args.tokens)
+                D.pos += args.tokens
+                times.extend([dt / args.tokens] * args.tokens)
+                seqs.append(seq)
+                logits.append(None)
+            else:
+                lg = D.forward(ids[-1])
+                seq, lgs = [], []
+                for i in range(args.tokens):
+                    if not torch.isfinite(lg).all():
+                        raise SystemExit("non-finite logits")
+                    lgs.append(lg.to(torch.bfloat16))
+                    nxt = int(lg.argmax())
+                    seq.append(nxt)
+                    if args.stop_at_eos and nxt in STOP:
+                        break
+                    if i + 1 < args.tokens:
+                        t1 = time.perf_counter()
+                        lg = D.forward(nxt)
+                        times.append(time.perf_counter() - t1)
+                seqs.append(seq)
+                logits.append(torch.stack(lgs).float())
             cut = seq
             for s_ in STOP:
                 if s_ in cut:
