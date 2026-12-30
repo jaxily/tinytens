@@ -9,6 +9,12 @@ Calibration activations are carried forward through the original BF16 layers,
 or through the compressed layers for a sequential recipe (r5_seq). The next
 shard is downloaded while the current layer is packed. The run can be resumed:
 finished layers are skipped.
+
+r6_70b keeps the r5_cal quantizer and reshapes the layer budget from the
+per-layer error of an earlier pack (--err-from), boosting the high-error band
+(--boost-layers). With --eval-text the same pass also carries the evaluation
+sets through the original BF16 layers, the newly packed layers and any earlier
+pack named by --compare, and writes BF16 perplexity and KL to eval.json.
 """
 from __future__ import annotations
 
@@ -32,14 +38,27 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import stack_matmul as S  # noqa: E402
 from bakeoff_8b import ATTN, MLP, hf, kn  # noqa: E402
 from bfp import FMT_INDEX, PROJS, proj_name, qdq_bfp2_mse  # noqa: E402
-from decode_8b_card import GROUPS, head_table  # noqa: E402
-from decode_llama_card import Config  # noqa: E402
+from decode_8b_card import GROUPS, fuse, head_table  # noqa: E402
+from decode_llama_card import Config, load_tokenizer  # noqa: E402
 from llama_stream import Llama  # noqa: E402
 from round3_8b import balance_mlp_layout, bank_bytes  # noqa: E402
 from round4_8b import awq_scale, bfp4_mse, bfp8_table, select_tiles, tile_scores  # noqa: E402
 from round5_8b import BIAS, DAMP, RECIPES, advance, gptq_inv, inverse_h, layer_weights  # noqa: E402
 
 HF = "https://huggingface.co"
+RECIPES = dict(RECIPES, r6_70b=dict(RECIPES["r5_cal"], kl=True, err=True))
+
+
+def disk_pct(path, extra=0):
+    u = shutil.disk_usage(path)
+    used = u.used + extra
+    return 100.0 * used / (used + max(0, u.free - extra))
+
+
+def remote_size(url):
+    r = subprocess.run(["curl", "-fsSLI", "--connect-timeout", "20", url], capture_output=True, text=True)
+    sizes = [int(l.split(":")[1]) for l in r.stdout.splitlines() if l.lower().startswith("content-length:")]
+    return sizes[-1] if sizes else 0
 
 
 def fetch(url, dst):
@@ -69,10 +88,19 @@ class Shards:
         self.downloaded = 0
         self.peak = 0
         self.bg = None
+        self.max_disk = 95.0
+        self.no_prefetch = False
+
+    def fits(self, s):
+        p = os.path.join(self.root, s)
+        have = os.path.getsize(p + ".part") if os.path.exists(p + ".part") else 0
+        return disk_pct(self.root, max(0, remote_size(f"{self.base}/{s}") - have)) <= self.max_disk
 
     def _fetch(self, s):
         p = os.path.join(self.root, s)
         if not os.path.exists(p):
+            if not self.fits(s):
+                raise SystemExit(f"downloading {s} would exceed {self.max_disk}% disk use")
             t0 = time.time()
             fetch(f"{self.base}/{s}", p)
             sz = os.path.getsize(p)
@@ -81,11 +109,13 @@ class Shards:
 
     def prefetch(self, names):
         """Start downloading the first missing shard among names in the background."""
-        if self.bg is not None:
+        if self.bg is not None or self.no_prefetch:
             return
         for n in names:
             s = self.index[n]
             if not os.path.exists(os.path.join(self.root, s)):
+                if not self.fits(s):
+                    return
                 err = []
 
                 def run():
@@ -165,6 +195,70 @@ def plan_for(cfg, conf, target, lw):
         else:
             hi = mid
     return build(lo)
+
+
+def err_weights(stats, nl, boost=(50, 70), gain=1.5, power=0.5):
+    """Layer budget from smoothed per-layer error, with an extra boost on one band."""
+    e = np.array([s["rel_err"] for s in stats], dtype=np.float64)
+    e = np.interp(np.linspace(0, len(e) - 1, nl), np.arange(len(e)), e)
+    sm = np.convolve(np.pad(e, 2, mode="edge"), np.ones(5) / 5, mode="valid")
+    w = np.clip((sm / sm.mean()) ** power, 0.5, 1.8)
+    w[boost[0]:boost[1] + 1] *= gain
+    return w
+
+
+def plan_boosted(conf, base_bpw, target, lw):
+    """Keep every layer's base allocation and hand out the extra BFP4 tiles by lw."""
+    base = plan_for(dict(kl=False), conf, base_bpw, lw)
+    attn = sum(conf.dims[p][0] * conf.dims[p][1] for p in ATTN)
+    body = sum(k * n for k, n in conf.dims.values())
+
+    def build(sc):
+        out = {}
+        for (li, p), keep in base.items():
+            k, n = conf.dims[p]
+            tot = (k // 32) * (n // 32)
+            out[(li, p)] = min(tot, keep + int(math.floor(sc * BIAS[p] * lw[li] * tot + 1e-9)))
+        return out
+
+    def bpw(pl):
+        bits = attn * 4.5 * conf.nl
+        for (li, p), keep in pl.items():
+            k, n = conf.dims[p]
+            bits += k * n * 2.5 + keep * 1024 * 2.0
+        return bits / (body * conf.nl)
+    lo, hi = 0.0, 3.0
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if bpw(build(mid)) <= target else (lo, mid)
+    return build(lo)
+
+
+def plan_layout(plan, conf):
+    """A bank-balanced tile layout with the plan's exact BFP4 counts, for fit checks."""
+    rng = np.random.default_rng(0)
+    out = {}
+    for li in range(conf.nl):
+        for p in ATTN:
+            k, n = conf.dims[p]
+            out[f"{li}.{p}.a"] = np.full((k // 32, n // 32), FMT_INDEX["bfp4"], np.int8)
+        for p in MLP:
+            k, n = conf.dims[p]
+            t4 = select_tiles(torch.from_numpy(rng.random((k // 32, n // 32))), plan[(li, p)], 8)
+            out[f"{li}.{p}.a"] = np.where(t4.numpy(), FMT_INDEX["bfp4"], FMT_INDEX["bfp2"]).astype(np.int8)
+    return out
+
+
+def plan_bytes(plan, conf):
+    attn = sum(conf.dims[p][0] * conf.dims[p][1] for p in ATTN)
+    per = []
+    for li in range(conf.nl):
+        bits = attn * 4.5
+        for p in MLP:
+            k, n = conf.dims[p]
+            bits += k * n * 2.5 + plan[(li, p)] * 1024 * 2.0
+        per.append(bits / 8)
+    return per
 
 
 def first_order(model, h, cs):
@@ -413,7 +507,12 @@ def pack_fused(parts, asg, nc):
     return out
 
 
-def pack_layer(L, lay, li, nc):
+def check_input(K):
+    g = torch.Generator().manual_seed(K)
+    return torch.randn(K, generator=g).to(torch.bfloat16)
+
+
+def pack_layer(L, lay, li, nc, ref=None):
     out = {}
     for name, projs in GROUPS.items():
         mats, asg = [], []
@@ -426,6 +525,10 @@ def pack_layer(L, lay, li, nc):
                 enc = enc[:, torch.from_numpy(n.astype(np.int64))]
             mats.append(enc)
             asg.append(lay[f"{li}.{p}.a"])
+        if ref is not None:
+            x = check_input(mats[0].shape[0]).float()
+            ys = [torch.cat([x @ m[:, c:c + 4096].float() for c in range(0, m.shape[1], 4096)]) for m in mats]
+            ref[name] = fuse([y[None] for y in ys], nc)[0].contiguous()
         parts = pack_fused(mats, asg, nc)
         out[name] = [torch.from_numpy(b) for b in parts]
         del mats
@@ -443,6 +546,20 @@ def main():
     ap.add_argument("--calib-windows", type=int, default=32)
     ap.add_argument("--target-bpw", type=float, default=3.30)
     ap.add_argument("--ablation", default="out/abl5.json")
+    ap.add_argument("--err-from", default="", help="packed.json whose per-layer error shapes the r6_70b budget")
+    ap.add_argument("--boost-layers", default="50-70", help="inclusive layer band that gets extra budget in r6_70b")
+    ap.add_argument("--boost-gain", type=float, default=1.5)
+    ap.add_argument("--plan-out", default="", help="only write the planned tile layout here for a DRAM fit check")
+    ap.add_argument("--eval-text", default="", help="also stream the evaluation set through the BF16 and packed layers")
+    ap.add_argument("--held-text", default="")
+    ap.add_argument("--held-windows", type=int, default=8)
+    ap.add_argument("--compare", default="", help="comma-separated earlier packed models to score against BF16")
+    ap.add_argument("--eval-only", action="store_true", help="stream the evaluation sets without packing any layer")
+    ap.add_argument("--save-ref-logprobs", action="store_true", help="keep the BF16 reference log-probabilities")
+    ap.add_argument("--max-ram-gib", type=float, default=16.0)
+    ap.add_argument("--max-disk-pct", type=float, default=95.0)
+    ap.add_argument("--no-prefetch", action="store_true")
+    ap.add_argument("--check-ref", action="store_true", help="save compact CPU matmul outputs of every layer for check_packed.py")
     ap.add_argument("--layers", type=int, default=0, help="stop after this many layers (0 = all)")
     ap.add_argument("--cpb", type=int, default=4)
     ap.add_argument("--head-fmt", default="bfp8", choices=["bfp8", "bfp4"])
@@ -452,48 +569,103 @@ def main():
     ap.add_argument("--down-block", type=int, default=0, help="use a block-diagonal down_proj Hessian of this size (0 = full)")
     args = ap.parse_args()
     torch.set_grad_enabled(False)
-    os.makedirs(args.out, exist_ok=True)
     sh = Shards(args.repo, args.rev, args.work)
+    sh.max_disk, sh.no_prefetch = args.max_disk_pct, args.no_prefetch
     model = StreamLlama(sh)
     conf = model.conf
     cfg = RECIPES[args.recipe]
-    abl = json.load(open(args.ablation))
-    src_n = len(abl["local"])
-    lw0 = layer_weights(abl, src_n)
-    lw = np.interp(np.linspace(0, src_n - 1, conf.nl), np.arange(src_n), lw0)
-    plan = plan_for(cfg, conf, args.target_bpw, lw)
+    if cfg.get("err"):
+        if not args.err_from:
+            raise SystemExit(f"{args.recipe} needs --err-from")
+        lo, hi = map(int, args.boost_layers.split("-"))
+        prev = json.load(open(args.err_from))
+        lw = err_weights(prev["stats"], conf.nl, (lo, hi), args.boost_gain)
+        plan = plan_boosted(conf, prev["target_bpw"], args.target_bpw, lw)
+    else:
+        abl = json.load(open(args.ablation))
+        src_n = len(abl["local"])
+        lw0 = layer_weights(abl, src_n)
+        lw = np.interp(np.linspace(0, src_n - 1, conf.nl), np.arange(src_n), lw0)
+        plan = plan_for(cfg, conf, args.target_bpw, lw)
+    if args.plan_out:
+        np.savez_compressed(args.plan_out, **plan_layout(plan, conf))
+        per = plan_bytes(plan, conf)
+        elems = sum(k * n for k, n in conf.dims.values())
+        print(json.dumps({"body_bytes": sum(per), "bpw": sum(per) * 8 / (elems * conf.nl),
+                          "layer_bpw": [round(b * 8 / elems, 4) for b in per]}))
+        return
+    os.makedirs(args.out, exist_ok=True)
     nc = 8 * args.cpb
-    from transformers import AutoTokenizer
-    tok = AutoTokenizer.from_pretrained(args.work)
+    tok = load_tokenizer(args.work)
+    ev = None
+    if args.eval_text:
+        import eval_70b_stream as E
+        batch, emeta = E.eval_batch(tok, args.eval_text, args.held_text, args.held_windows)
+        comps = {os.path.basename(c.rstrip("/")): E.PackedStream(c, conf) for c in args.compare.split(",") if c}
+        ecs = model.rope(batch.shape[1])
+    elif args.eval_only:
+        raise SystemExit("--eval-only needs --eval-text")
     state_p = os.path.join(args.out, "state.pt")
     if os.path.exists(state_p):
         st = torch.load(state_p, weights_only=False)
         start, h, ro, layout = st["next"], st["h"], st["ro"], st["layout"]
         stats = st["stats"]
+        ev = st.get("ev")
+        if args.eval_text and ev is None:
+            raise SystemExit("this run was started without --eval-text")
     else:
-        cw = 256
-        ids = tok(open(args.calib_text).read()[: args.calib_windows * cw * 8], add_special_tokens=False)["input_ids"]
-        cb = torch.tensor([[tok.bos_token_id] + ids[i * cw:(i + 1) * cw] for i in range(args.calib_windows)])
         raw = sh.get("model.embed_tokens.weight")
-        emb = bfp8_table(raw, "rows")
-        h = (emb if cfg["seq"] else raw)[cb].clone()
-        del raw
-        sh.need(layer_names(0))
-        ro = first_order(model, h[:4], model.rope(h.shape[1]))
-        torch.save(emb[:, ro].contiguous(), os.path.join(args.out, "emb.pt"))
-        del emb
-        start, layout, stats = 0, {"residual_order": ro.numpy().astype(np.int32)}, []
-    cs = model.rope(h.shape[1])
+        if args.eval_text:
+            ev = {"bf16": raw[batch].clone()}
+            for n, c in comps.items():
+                ev[n] = c.embed(batch)
+        if args.eval_only:
+            del raw
+            h, ro, start, layout, stats = None, None, 0, {}, []
+        else:
+            cw = 256
+            ids = tok(open(args.calib_text).read()[: args.calib_windows * cw * 8], add_special_tokens=False)["input_ids"]
+            cb = torch.tensor([[tok.bos_token_id] + ids[i * cw:(i + 1) * cw] for i in range(args.calib_windows)])
+            emb = bfp8_table(raw, "rows")
+            h = (emb if cfg["seq"] else raw)[cb].clone()
+            if ev is not None:
+                ev[args.recipe] = emb[batch].clone()
+            del raw
+            sh.need(layer_names(0))
+            ro = first_order(model, h[:4], model.rope(h.shape[1]))
+            torch.save(emb[:, ro].contiguous(), os.path.join(args.out, "emb.pt"))
+            del emb
+            start, layout, stats = 0, {"residual_order": ro.numpy().astype(np.int32)}, []
+    cs = model.rope(h.shape[1]) if h is not None else None
     stop = min(conf.nl, args.layers) if args.layers else conf.nl
     for f in ("config.json", "tokenizer.json", "tokenizer_config.json"):
         shutil.copy(os.path.join(args.work, f), os.path.join(args.out, f))
     tail = ["model.norm.weight", "lm_head.weight"] if stop == conf.nl else []
+
+    def save_state(li):
+        torch.save({"next": li + 1, "h": h, "ro": ro, "layout": layout, "stats": stats, "ev": ev}, state_p + ".tmp")
+        os.replace(state_p + ".tmp", state_p)
+
     for li in range(start, stop):
         t0 = time.time()
         sh.need(layer_names(li))
         rest = [n for j in range(li + 1, stop) for n in layer_names(j)] + tail
         sh.prefetch(rest)
         L0 = model.layer(li)
+        if ev is not None:
+            ev["bf16"] = E.step(model, ev["bf16"], L0, ecs)
+        if args.eval_only:
+            del L0
+            gc.collect()
+            for n, c in comps.items():
+                ev[n] = c.advance(model, ev[n], li, ecs)
+            sh.release(rest)
+            save_state(li)
+            rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20
+            print(json.dumps({"layer": li, "seconds": time.time() - t0}), f"peak_rss={rss:.1f}GiB", flush=True)
+            if rss > args.max_ram_gib:
+                raise SystemExit(f"host RAM above {args.max_ram_gib} GiB; stopping")
+            continue
         nxt, H, X = collect_lean(model, h, L0, cs, args.down_block)
         L, lay = quantize_layer(L0, H, X, ro, li, cfg, plan, args.awq_cols, args.down_block)
         del H, X
@@ -504,7 +676,13 @@ def main():
         del L0, ref, new, d0, d1
         h = advance(model, h, L, cs) if cfg["seq"] else nxt
         del nxt
-        packed = pack_layer(L, lay, li, nc)
+        if ev is not None:
+            ev[args.recipe] = E.step(model, ev[args.recipe], L, ecs)
+        cref = {} if args.check_ref else None
+        packed = pack_layer(L, lay, li, nc, cref)
+        if cref is not None:
+            os.makedirs(os.path.join(args.out, "check"), exist_ok=True)
+            torch.save(cref, os.path.join(args.out, "check", f"{li}.pt"))
         packed["in_norm"] = L["in_norm"][ro].contiguous()
         packed["post_norm"] = L["post_norm"][ro].contiguous()
         torch.save(packed, os.path.join(args.out, f"{li}.pt"))
@@ -517,27 +695,52 @@ def main():
         layout.update(lay)
         del L, packed
         gc.collect()
+        if ev is not None:
+            for n, c in comps.items():
+                ev[n] = c.advance(model, ev[n], li, ecs)
+            stats[-1]["seconds"] = time.time() - t0
         sh.release(rest)
         np.savez_compressed(os.path.join(args.out, "layout.npz"), **layout)
-        torch.save({"next": li + 1, "h": h, "ro": ro, "layout": layout, "stats": stats}, state_p + ".tmp")
-        os.replace(state_p + ".tmp", state_p)
+        save_state(li)
         rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20
-        print(json.dumps(stats[-1]), f"peak_rss={rss:.1f}GiB", flush=True)
-        if rss > 22:
-            raise SystemExit("host RAM above 22 GiB; stopping")
+        print(json.dumps(stats[-1]), f"peak_rss={rss:.1f}GiB disk={disk_pct(args.out):.1f}%", flush=True)
+        if rss > args.max_ram_gib:
+            raise SystemExit(f"host RAM above {args.max_ram_gib} GiB; stopping")
+        if disk_pct(args.out) > args.max_disk_pct:
+            raise SystemExit(f"disk above {args.max_disk_pct}%; stopping")
     sh.wait()
     if stop == conf.nl:
         del h
         gc.collect()
         nw = sh.get("model.norm.weight")
-        hw = head_table(sh.get("lm_head.weight"), args.head_fmt)
-        emb = torch.load(os.path.join(args.out, "emb.pt"))
-        torch.save({"emb": emb, "norm": nw[ro].contiguous(), "head": hw[:, ro].contiguous()}, os.path.join(args.out, "tables.pt"))
+        raw_head = sh.get("lm_head.weight")
+        hw = None if args.eval_only else head_table(raw_head, args.head_fmt)
+        if ev is not None:
+            streams = {"bf16": (ev["bf16"], nw, raw_head)}
+            if not args.eval_only:
+                streams[args.recipe] = (ev[args.recipe], nw, hw)
+            for n, c in comps.items():
+                streams[n] = (ev[n], *c.head())
+            ref_p = os.path.join(args.out, "bf16_logprobs.pt") if args.save_ref_logprobs else ""
+            res = {"repo": args.repo, "recipe": args.recipe, "streams": E.score_streams(model, streams, batch, emeta, ref_p)}
+            json.dump(res, open(os.path.join(args.out, "eval.json"), "w"), indent=1)
+            print(json.dumps(res), flush=True)
+            del streams
+        del raw_head
+        gc.collect()
+        if not args.eval_only:
+            emb = torch.load(os.path.join(args.out, "emb.pt"))
+            torch.save({"emb": emb, "norm": nw[ro].contiguous(), "head": hw[:, ro].contiguous()}, os.path.join(args.out, "tables.pt"))
         sh.release([])
+    if args.eval_only:
+        return
     meta = {"repo": args.repo, "rev": args.rev, "recipe": args.recipe, "cores": nc, "layers": stop, "total_layers": conf.nl,
             "target_bpw": args.target_bpw, "calib_windows": args.calib_windows, "head_fmt": args.head_fmt,
             "awq_cols": args.awq_cols, "down_block": args.down_block,
             "downloaded_bytes": sh.downloaded, "peak_shard_bytes": sh.peak, "stats": stats}
+    if cfg.get("err"):
+        meta.update(err_from=args.err_from, boost_layers=args.boost_layers, boost_gain=args.boost_gain,
+                    layer_weights=[round(float(w), 4) for w in lw])
     json.dump(meta, open(os.path.join(args.out, "packed.json"), "w"), indent=1)
 
 

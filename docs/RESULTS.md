@@ -760,7 +760,32 @@ Per-prompt suite NLL for the 70B model: factual 1.745, math 2.953, code 0.824, j
 - No BF16 Llama-3.3-70B baseline was measured, so the loss caused by compression at 70B is not yet known.
 - Suite NLL is higher than for 8B. It scores short reference answers, and this model tends to open with longer preambles, so it partly reflects style.
 
-### 64-token generations
+### Real Llama-3.3-70B on card 1
+
+The same packed `r5_cal` Llama-3.3-70B-Instruct model was loaded on card 1, which sits on a PCIe Gen4 x1 link. It generated the same four 64-token samples as card 0, with every token identical.
+
+| Card | tok/s | Mean ms/token | Median ms/token | DRAM | Peak host RAM |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | 12.73 | 78.55 | 78.42 | 27.72 GiB | 5.8 GiB |
+| 1 | 12.71 | 78.67 | 78.56 | 27.72 GiB | 5.8 GiB |
+
+Layer-0 matmuls on card 1 matched the unpacked reference with PCC of at least 0.999992. Neither card reported a thermal trip.
+
+## `r6_70b`: a 3.56 bpw 70B layout
+
+`r6_70b` keeps the `r5_cal` quantizer and every layer's 3.30 bpw allocation, then hands out the extra BFP4 tiles in proportion to the smoothed per-layer error measured on the 3.30 bpw pack. Layers 50–70, where that error peaked at 0.176 on layer 63, get 1.5× the extra share. Layer budgets range from 3.38 to 3.68 bpw, and layers 50–70 sit at 3.63–3.68 bpw.
+
+The target is 3.56 bpw rather than exactly 3.50, which would have used about 29.3 GiB. A synthetic 80-layer decoder in this exact layout fit on card 0 in **29.79 GiB** of 31.58 GiB, leaving 1.79 GiB free, and ran at 12.77 tok/s (78.32 ms/token).
+
+`pack_70b_stream.py --eval-text` carries the evaluation sets through the same streaming pass: the original BF16 layers, the newly packed layers and any earlier pack named by `--compare`. At the end it writes BF16 perplexity and the KL divergence of each compressed stream to `eval.json`. A 2-layer run of this path carried all three streams, and the packed layers matched their CPU reference on card 0 with PCC of at least 0.999990. The full 80-layer `r6_70b` pack and BF16 baseline have not been run yet.
+
+## DeepSeek-R1-Distill-Llama-70B streaming pack test (2 layers)
+
+`deepseek-ai/DeepSeek-R1-Distill-Llama-70B` is ungated and uses the same Llama geometry and RoPE scaling as Llama-3.3-70B, stored in 17 shards of up to 10.5 GB. Its tokenizer is declared as `LlamaTokenizerFast`, which transformers 5.16 rebuilds into a tokenizer that drops spaces, so the loader now falls back to the model's own `tokenizer.json`. Prompts for this model use its chat template, which opens the reply with `<think>`.
+
+The first two real layers were packed with `r5_cal` at 3.30 bpw using 8 calibration windows, in about 45 s per layer and 9.4 GiB peak host RAM. All 8 fused matrices ran on card 1 with PCC of at least 0.999992 against the CPU reference. Full 80-layer packing and generation have not been run yet.
+
+## 64-token generations
 
 #### real 70B factual
 
@@ -1371,6 +1396,20 @@ python probes/check_packed_cpu.py --packed weights/llama70b_real --logits r70_lo
 TT_VISIBLE_DEVICES=0 python probes/decode_llama_card.py --packed weights/llama70b_real --recipe r5_cal \
   --prompts factual,math,code --tokens 200 --stop-at-eos --no-verify \
   --eval-text wiki_test.txt --held-text held5.txt --out r70eval.json
+
+# Card 1 70B decode, r6_70b fit and 2-layer pack tests
+TT_VISIBLE_DEVICES=1 python probes/decode_llama_card.py --packed weights/llama70b_real --recipe r5_cal --tokens 64 --out r70c1.json
+python probes/pack_70b_stream.py --recipe r6_70b --err-from weights/llama70b_real/packed.json --target-bpw 3.56 \
+  --work shards70_real --out weights/llama70b_35bpw --calib-text calib5.txt --plan-out r6plan.npz
+TT_VISIBLE_DEVICES=0 python probes/decode_llama_card.py --synthetic --config llama70b/config.json --recipe r6_70b \
+  --layout r6plan.npz --tokens 32 --chunk 8 --out s70r6.json
+python probes/pack_70b_stream.py --recipe r6_70b --err-from weights/llama70b_real/packed.json --target-bpw 3.56 \
+  --work shards70_real --out weights/llama70b_35bpw --calib-text calib5.txt --calib-windows 64 \
+  --awq-cols 1024 --down-block 4096 --eval-text wiki_test.txt --held-text held5.txt --compare weights/llama70b_real
+python probes/pack_70b_stream.py --repo deepseek-ai/DeepSeek-R1-Distill-Llama-70B --recipe r5_cal --work shards_ds70 \
+  --out weights/ds70_smoke --calib-text calib5.txt --calib-windows 8 --layers 2 --check-ref --no-prefetch \
+  --awq-cols 1024 --down-block 4096
+TT_VISIBLE_DEVICES=1 python probes/check_packed.py --packed weights/ds70_smoke --out ds70.json
 
 # Dashboard charts
 python probes/plot_charts.py

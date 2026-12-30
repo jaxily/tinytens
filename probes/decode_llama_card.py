@@ -436,6 +436,32 @@ class LlamaDecoder:
             self.t_full = None
 
 
+def load_tokenizer(path):
+    """Load a tokenizer and keep tokenizer.json's own BPE if the declared class rewrites it.
+
+    DeepSeek-R1-Distill-Llama declares LlamaTokenizerFast, which newer transformers
+    releases rebuild as a SentencePiece tokenizer that drops spaces.
+    """
+    from tokenizers import Tokenizer
+    from transformers import AutoTokenizer, PreTrainedTokenizerFast
+    tok = AutoTokenizer.from_pretrained(path)
+    probe = "What is the capital of Australia? 42"
+    raw = Tokenizer.from_file(os.path.join(path, "tokenizer.json")).encode(probe, add_special_tokens=False).ids
+    if tok(probe, add_special_tokens=False)["input_ids"] != raw:
+        tok = PreTrainedTokenizerFast.from_pretrained(path)
+        if tok(probe, add_special_tokens=False)["input_ids"] != raw:
+            raise SystemExit(f"tokenizer in {path} does not match its tokenizer.json")
+    return tok
+
+
+def prompt_ids(tok, prompt):
+    """Use the model's own chat template for DeepSeek-R1 distills, else the Llama-3 format."""
+    if "<｜User｜>" in (getattr(tok, "chat_template", None) or ""):
+        s = tok.apply_chat_template([{"role": "user", "content": prompt}], tokenize=False, add_generation_prompt=True)
+        return tok(s, add_special_tokens=False)["input_ids"]
+    return chat_ids(tok, prompt)
+
+
 def score(D, seq, s, e):
     """Teacher-forced NLL of seq[s:e] on the card."""
     D.pos = 0
@@ -511,10 +537,9 @@ def main():
         items = [("synthetic", [cfg.cfg.get("bos_token_id", 1), 100, 200, 300])]
         tok = None
     else:
-        from transformers import AutoTokenizer
-        tok = AutoTokenizer.from_pretrained(args.snap)
+        tok = load_tokenizer(args.snap)
         src = PackedSource(cfg, args) if args.packed else SavedSource(cfg, args)
-        items = [(n, chat_ids(tok, p)) for n, p, _ in SUITE if n in args.prompts.split(",")]
+        items = [(n, prompt_ids(tok, p)) for n, p, _ in SUITE if n in args.prompts.split(",")]
     assert max(len(s) for _, s in items) + args.tokens <= args.max_len
     res = {"recipe": args.recipe, "device": os.environ.get("TT_VISIBLE_DEVICES"), "synthetic": args.synthetic,
            "geometry": dict(H=cfg.H, I=cfg.I, layers=cfg.nl, heads=cfg.nh, kv_heads=cfg.nkv, head_dim=cfg.hd, vocab=cfg.V),
