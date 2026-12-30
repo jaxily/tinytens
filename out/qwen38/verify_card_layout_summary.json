@@ -1,0 +1,21 @@
+{
+ "layers": 64,
+ "card_mean_rel_err": 0.09504854800118863,
+ "old_cpu_pack_mean_rel_err": 0.09464658938945203,
+ "card_min": 0.09223370307904809,
+ "card_max": 0.0987946272650106,
+ "heads": {
+  "embed": 0.007548793028180948,
+  "lm_head": 0.007570903416037377
+ },
+ "packed_status": "complete",
+ "summary": {
+  "body_bpw": 5.511310634786787,
+  "body_bytes": 16777253888,
+  "total_bytes": 19478985728,
+  "total_gib": 18.14121913909912,
+  "mean_rel_err": 0.09504854817766174,
+  "file_bytes": 16777253888
+ },
+ "note": "Layer errors decoded from bank streams. Head errors recomputed in 4096-row chunks after the earlier verifier was killed by the 6 GiB guard."
+}

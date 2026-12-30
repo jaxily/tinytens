@@ -259,30 +259,33 @@ def main():
         sl = fh.get_slice(name)
         N, K = sl.get_shape()  # [vocab, hidden]
         kt, nt = K // 32, N // 32
-        allb = np.empty((kt * nt, TILE_BYTES[0]), np.uint8)
+        # Write straight into bank order so the full tile array and its copies are never both resident.
+        nt_per = nt // BANKS
+        banks_buf = [np.empty((nt_per * kt, TILE_BYTES[0]), np.uint8) for _ in range(BANKS)]
         se = sr = 0.0
-        step = 8192  # vocab rows, multiple of 32 * BANKS
+        step = 2048  # vocab rows, multiple of 32 * BANKS
         for r0 in range(0, N, step):
-            td = to_device_tiles(sl[r0:r0 + step])  # [kt * nt_chunk, 32, 32], chunk order [kt, nt_chunk]
+            td = to_device_tiles(sl[r0:r0 + step])
             fr = face_rows(td)
             codes, exps, deq = bfp_encode(fr, 0)
-            se += float(((deq - fr) ** 2).sum())
-            sr += float((fr ** 2).sum())
+            se += float(((deq.astype(np.float64) - fr) ** 2).sum())
+            sr += float((fr.astype(np.float64) ** 2).sum())
             pb = pack_codes(codes, exps, 0)
             ntc = (min(step, N - r0)) // 32
             pb = pb.reshape(kt, ntc, -1)
-            for kk in range(kt):
-                base = kk * nt + r0 // 32
-                allb[base:base + ntc] = pb[kk]
+            for lc in range(ntc):
+                nt_j = r0 // 32 + lc
+                b, j = divmod(nt_j, nt_per)
+                for kk in range(kt):
+                    banks_buf[b][j * kt + kk] = pb[kk, lc]
             del td, fr, codes, exps, deq, pb
-        idx = bank_indices(kt, nt)
-        stored = {f"bank{b}": torch.from_numpy(allb[idx[b]].reshape(-1).copy()) for b in range(BANKS)}
+        stored = {f"bank{b}": torch.from_numpy(banks_buf[b].reshape(-1)) for b in range(BANKS)}
         save_file(stored, os.path.join(a.out, f"{dst}.safetensors"))
         meta[dst] = dict(shape=[int(N), int(K)], fmt="bfp8", rel_err=(se / sr) ** 0.5,
                          bytes=int(kt * nt * TILE_BYTES[0]))
         json.dump(meta, open(meta_path, "w"), indent=1)
         print("wrote", dst, meta[dst], f"rss {rss():.2f}", flush=True)
-        del fh, sl, allb, stored
+        del fh, sl, banks_buf, stored
         import gc
         gc.collect()
 
