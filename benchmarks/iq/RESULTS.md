@@ -4,6 +4,8 @@ Real 80-layer **r5_cal (3.30 bpw)** model on **Tenstorrent P150a Card 1**. Statu
 
 Reference scores were verified against [Meta's Llama-3.3-70B-Instruct model card on Hugging Face](https://huggingface.co/meta-llama/Llama-3.3-70B-Instruct). Meta does not list GSM8K in its English benchmark table.
 
+**Cloud comparison:** [GPT-6.2 Sol Medium on the same benchmark items](../local-vs-cloud/results/gpt-6.2-sol-medium-iq/RESULTS.md) (GPQA Diamond partial). <!-- gpt-6.2-sol-iq-link -->
+
 ## Scores
 
 | Benchmark | Answered / planned | Correct | Local accuracy | 95% Wilson CI | Meta BF16 | Truncated | Local decode tok/s |

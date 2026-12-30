@@ -1,0 +1,324 @@
+{
+  "humaneval": {
+    "n": 164,
+    "correct": 163,
+    "accuracy": 0.9939024390243902,
+    "wilson95": [
+      0.9662737492602963,
+      0.9989228186095372
+    ],
+    "planned": 164,
+    "complete": true,
+    "seconds": 1292.0,
+    "median_seconds": 4.64,
+    "output_tokens": 17171,
+    "tool_calls": 0,
+    "status": "complete"
+  },
+  "ifeval": {
+    "n": 205,
+    "correct": 189,
+    "accuracy": 0.9219512195121952,
+    "wilson95": [
+      0.8769899253200182,
+      0.9513896549458587
+    ],
+    "planned": 205,
+    "complete": true,
+    "seconds": 2046.6,
+    "median_seconds": 7.51,
+    "output_tokens": 65358,
+    "tool_calls": 10,
+    "ifeval": {
+      "strict_instruction": [
+        291,
+        307
+      ],
+      "loose_prompt": [
+        192,
+        205
+      ],
+      "loose_instruction": [
+        294,
+        307
+      ]
+    },
+    "status": "complete"
+  },
+  "gsm8k": {
+    "n": 248,
+    "correct": 237,
+    "accuracy": 0.9556451612903226,
+    "wilson95": [
+      0.9223347582484701,
+      0.9750552150239898
+    ],
+    "planned": 248,
+    "complete": true,
+    "seconds": 2156.0,
+    "median_seconds": 4.39,
+    "output_tokens": 23434,
+    "tool_calls": 0,
+    "unparsed": 0,
+    "status": "complete"
+  },
+  "mmlu_pro": {
+    "n": 255,
+    "correct": 227,
+    "accuracy": 0.8901960784313725,
+    "wilson95": [
+      0.8458799355943177,
+      0.9229304431860467
+    ],
+    "planned": 255,
+    "complete": true,
+    "seconds": 2349.3,
+    "median_seconds": 4.34,
+    "output_tokens": 32704,
+    "tool_calls": 10,
+    "categories": {
+      "biology": [
+        18,
+        18
+      ],
+      "business": [
+        17,
+        18
+      ],
+      "chemistry": [
+        16,
+        18
+      ],
+      "computer science": [
+        16,
+        18
+      ],
+      "economics": [
+        18,
+        18
+      ],
+      "engineering": [
+        16,
+        19
+      ],
+      "health": [
+        15,
+        18
+      ],
+      "history": [
+        12,
+        18
+      ],
+      "law": [
+        16,
+        18
+      ],
+      "math": [
+        18,
+        19
+      ],
+      "other": [
+        17,
+        18
+      ],
+      "philosophy": [
+        16,
+        18
+      ],
+      "physics": [
+        16,
+        19
+      ],
+      "psychology": [
+        16,
+        18
+      ]
+    },
+    "macro_accuracy": 0.8903508771929823,
+    "unparsed": 1,
+    "status": "complete"
+  },
+  "math": {
+    "n": 173,
+    "correct": 168,
+    "accuracy": 0.9710982658959537,
+    "wilson95": [
+      0.9341365113881119,
+      0.987593048450407
+    ],
+    "planned": 173,
+    "complete": true,
+    "seconds": 1598.0,
+    "median_seconds": 6.37,
+    "output_tokens": 34139,
+    "tool_calls": 0,
+    "unparsed": 0,
+    "status": "complete"
+  },
+  "gpqa_diamond": {
+    "n": 74,
+    "correct": 71,
+    "accuracy": 0.9594594594594594,
+    "wilson95": [
+      0.8874529042090835,
+      0.9861175687780213
+    ],
+    "planned": 198,
+    "complete": false,
+    "seconds": 696.0,
+    "median_seconds": 6.8,
+    "output_tokens": 17652,
+    "tool_calls": 0,
+    "categories": {
+      "Biology": [
+        6,
+        6
+      ],
+      "Chemistry": [
+        33,
+        35
+      ],
+      "Physics": [
+        32,
+        33
+      ]
+    },
+    "macro_accuracy": 0.970851370851371,
+    "unparsed": 0,
+    "status": "partial",
+    "status_note": "Partial: stopped by the ChatGPT usage limit and intentionally not resumed.",
+    "unanswered": 124,
+    "published_reference": {
+      "GPT-6.2 Sol OpenAI system card": 96.0,
+      "GPT-6.2 Sol Epoch AI": 96.2
+    }
+  },
+  "comparison": {
+    "local_baselines": {
+      "humaneval": {
+        "r5_cal": {
+          "n": 164,
+          "correct": 127,
+          "accuracy": 0.774390243902439,
+          "wilson95": [
+            0.7045641005181478,
+            0.8316562149650932
+          ],
+          "planned": 164
+        },
+        "ds70_r1": {
+          "n": 25,
+          "correct": 19,
+          "accuracy": 0.76,
+          "wilson95": [
+            0.5657031664457093,
+            0.8850368630659855
+          ],
+          "planned": 25
+        }
+      },
+      "ifeval": {
+        "r5_cal": {
+          "n": 205,
+          "correct": 173,
+          "accuracy": 0.8439024390243902,
+          "wilson95": [
+            0.7879470617985901,
+            0.8872062377244655
+          ],
+          "planned": 205
+        }
+      },
+      "gsm8k": {
+        "r5_cal": {
+          "n": 248,
+          "correct": 225,
+          "accuracy": 0.907258064516129,
+          "wilson95": [
+            0.8646862126103813,
+            0.9374057104030563
+          ],
+          "planned": 248
+        },
+        "ds70_r1": {
+          "n": 117,
+          "correct": 105,
+          "accuracy": 0.8974358974358975,
+          "wilson95": [
+            0.829253042141972,
+            0.9403503779722656
+          ],
+          "planned": 117
+        }
+      },
+      "mmlu_pro": {
+        "r5_cal": {
+          "n": 255,
+          "correct": 148,
+          "accuracy": 0.5803921568627451,
+          "wilson95": [
+            0.5190679460422971,
+            0.6393301721988836
+          ],
+          "planned": 255
+        }
+      },
+      "math": {
+        "r5_cal": {
+          "n": 173,
+          "correct": 102,
+          "accuracy": 0.5895953757225434,
+          "wilson95": [
+            0.515122811595338,
+            0.6601754482512515
+          ],
+          "planned": 173
+        },
+        "ds70_r1": {
+          "n": 74,
+          "correct": 44,
+          "accuracy": 0.5945945945945946,
+          "wilson95": [
+            0.4807583890640794,
+            0.6990943553744422
+          ],
+          "planned": 74
+        }
+      },
+      "gpqa_diamond": {}
+    },
+    "gpt_6_2_sol_on_deepseek_subsets": {
+      "humaneval": {
+        "n": 25,
+        "correct": 25,
+        "accuracy": 1.0,
+        "wilson95": [
+          0.8668077490609515,
+          0.9999999999999999
+        ]
+      },
+      "gsm8k": {
+        "n": 117,
+        "correct": 112,
+        "accuracy": 0.9572649572649573,
+        "wilson95": [
+          0.9038475294928947,
+          0.9816101689181098
+        ]
+      },
+      "math": {
+        "n": 74,
+        "correct": 70,
+        "accuracy": 0.9459459459459459,
+        "wilson95": [
+          0.8690962359544764,
+          0.9787809878271253
+        ]
+      }
+    },
+    "gpqa_published": {
+      "system_card": 96.0,
+      "epoch_ai": 96.2
+    }
+  }
+}

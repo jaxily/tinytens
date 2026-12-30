@@ -75,6 +75,8 @@ Projected tok/s figures cover the linear weight matmuls only; the end-to-end dec
 
 **Standard benchmarks:** [70B HumanEval, IFEval, GSM8K, MMLU-Pro and MATH-500 results](benchmarks/iq/RESULTS.md), compared with Meta's published Llama-3.3-70B-Instruct scores. <!-- iq-benchmark-link -->
 
+**GPT-6.2 Sol on the same benchmarks:** [GPT-6.2 Sol Medium results](benchmarks/local-vs-cloud/results/gpt-6.2-sol-medium-iq/RESULTS.md), compared with TinyTens Llama-70B and DeepSeek-R1 70B (GPQA Diamond partial). <!-- gpt-6.2-sol-iq-link -->
+
 ## Why TinyTens?
 
 A single Tenstorrent Blackhole P150a ships with **32 GB of GDDR6** (512 GB/s). Standard `BFP8` holds a 70B model across multiple cards, while sub-1-bit binary factorization methods (such as LittleBit or NanoQuant) require custom bitwise unpacking and still degrade heavily at 70B scale.
