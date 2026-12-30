@@ -23,8 +23,8 @@ _Updated December 29, 2026. Full tables, methodology and samples are in [`docs/R
 
 | Area | Result |
 | :--- | :--- |
-| **Speculative 70B on one P150a (70B `M=4` + 8B draft)** | **20.80 tok/s** suite mean (up to **24.90 tok/s** JSON, **22.27 tok/s** math; **17.32 tok/s** WikiText), **70.9%** acceptance, **3.08** tok/step, **256/256** bit-identical to `M=1`, both models resident in **31.01 / 31.71 GiB** DRAM, 0 thermal trips |
-| **Real Llama-3.3-70B on one P150a** | **14.76 tok/s** (67.77 ms/token mean, 64.94 ms median) with real `r5_cal` weights in 27.72 GiB, up from 12.73 tok/s with bit-identical logits; 64/64 checked next tokens match CPU |
+| **Speculative 70B on one P150a (70B `M=4` + 8B draft)** | **24.97 tok/s** suite mean (up to **29.90 tok/s** JSON, **26.86 tok/s** math; **22.51 tok/s** WikiText), **70.9%** acceptance, **3.08** tok/step, **256/256** bit-identical to `M=1`, both models resident in **31.02 / 31.71 GiB** DRAM, 0 thermal trips |
+| **Real Llama-3.3-70B on one P150a** | **15.58 tok/s** (64.18 ms/token mean, 64.17 ms median) with whole-token trace (`--whole-trace`) and `r5_cal` weights in **29.67 GiB**; **256/256** bit-identical to the previous **14.76 tok/s** host-fed decoder (12.73 tok/s originally); 64/64 checked baseline next tokens match CPU |
 | **Decode kernel bandwidth** | Independent DRAM streaming lifts the 70B body matmuls from 419 to **497 GB/s** of 512 GB/s |
 | **Real Llama-3.3-70B on card 1** | **12.71 tok/s** with the earlier kernel (78.67 ms/token) with the same real weights, generating the same 256 tokens as card 0 |
 | **Real 80-layer `r6_70b` (3.56 bpw) on card 0** | **13.20 tok/s** (69.34 ms median, 69.61 ms trace, **501 GB/s** `gate+up`) in **29.79 GiB**; WikiText PPL **10.22** (CPU 10.31 vs BF16 6.73), held-out PPL **19.80**, KL vs BF16 **0.375** (-30%), **82.7%** top-1 agreement vs BF16, **64/64** CPU next-token match, 0 thermal trips |
@@ -45,6 +45,18 @@ _Updated December 29, 2026. Full tables, methodology and samples are in [`docs/R
 Projected tok/s figures cover the linear weight matmuls only; the end-to-end decode rows measure the full model. Rows marked synthetic used synthetic weights and verify fit and speed only. The real Llama-3.3-70B rows used the actual compressed model weights.
 
 **Next:** measure a BF16 Llama-3.3-70B baseline to quantify the compression loss, move bit budget toward the higher-error later layers, and keep pushing 8B perplexity below 15 at about 3.3 bpw.
+
+### 70B decode progression on one P150a
+
+| Real Llama-3.3-70B `r5_cal`, Card 0, 4 × 64 tokens | Decode speed | Speedup | Greedy tokens matching baseline |
+| :--- | :---: | :---: | :---: |
+| Single-token baseline (`M=1`) | 14.76 tok/s | 1.00× | — |
+| Whole-token trace with on-device argmax (`M=1`, `--whole-trace`) | **15.58 tok/s** | 1.06× | **256/256** |
+| Initial speculative decoding (70B `M=4` + 8B draft) | 20.80 tok/s | 1.41× | **256/256** |
+| Speculative decoding with on-device argmax and contiguous transfers | 21.65 tok/s | 1.47× | **256/256** |
+| Optimized speculative decoding with NOC DMA RMSNorm | **24.97 tok/s** | **1.69×** | **256/256** |
+
+![Real 70B decode progression](assets/chart-70b-decode.png)
 
 ![Card 0 speed](assets/chart-speed.png)
 
@@ -117,7 +129,7 @@ Initial 3-layer probe (`q_proj` + `gate_proj`) with `CompressedTensorAssigner`:
 - [x] **Phase 0 — Hardware & dtype preflight** (`probes/preflight.sh`, `probes/check_dtypes.py`)
 - [x] **Phase 1 — Single-card 8B & 70B allocation and bandwidth probes** (`probes/probe_8b_bfp2.py`, `probes/probe_70b_bfp2.py`)
 - [ ] **Phase 2 — Llama-3.1-8B quality & speed bake-off** *(in progress, Round 5 complete)* — flat vs. dynamic per-tile vs. Hadamard-rotated `BFP2` perplexity, prompt quality, and Blackhole `CompressedTensor` DRAM matmul benchmarks
-- [ ] **Phase 3 — Single-card Llama-3.3-70B** *(real 80-layer `r5_cal` model running on one card at 12.73 tok/s)* — apply the winning 8B recipe to 70B on a single 32 GB P150a (and compare against 2-card pipeline-parallel `BFP4`)
+- [ ] **Phase 3 — Single-card Llama-3.3-70B** *(real 80-layer `r5_cal` model running on one card at 15.58 tok/s single-token and 24.97 tok/s speculative)* — apply the winning 8B recipe to 70B on a single 32 GB P150a (and compare against 2-card pipeline-parallel `BFP4`)
 - [ ] **Phase 4 — QuietBox 2 300B+ & Low-KV Graph Retrieval**
 
 ---

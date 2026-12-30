@@ -4,6 +4,8 @@ Measured December 28–29, 2026 on a Blackhole P150a (firmware 19.15.0, tt-kmd 2
 
 ## Summary
 
+- **Whole-token trace and optimized speculative decoding:** storing the embedding table on card 0 and keeping embedding lookup, RoPE inputs, the 80 layers, on-device argmax and state updates in one trace raised single-token 70B `r5_cal` decode from 14.76 to **15.58 tok/s** (67.77 → **64.18 ms** mean). Optimized speculative decoding reaches **24.97 tok/s** (up to **29.90 tok/s** on JSON), with the 70B `M=4` verify trace reduced from 105.11 to **87.26 ms**. Both produce **256/256** tokens identical to the baseline.
+
 - **Speculative decoding (real 70B `r5_cal` `M=4` + 8B `r5_cal` draft on one P150a):** both models fit simultaneously on card 0 in **31.01 / 31.71 GiB** DRAM and lift real Llama-3.3-70B decode past the 512 GB/s single-token bandwidth ceiling (~15.5 tok/s) from 14.76 to **20.80 tok/s** suite mean (**70.9%** acceptance rate, **3.08** tokens/verify step, up to **24.90 tok/s** on JSON and **22.27 tok/s** on math; **17.32 tok/s** on WikiText continuation) with **256/256 (100%) bit-identical** greedy output vs non-speculative 70B, zero weight repack, and zero thermal trips.
 - **Real 80-layer `r6_70b` (3.56 bpw) on card 0:** WikiText perplexity dropped from 12.13 to **10.22** on card 0 (CPU streaming eval: **10.31** vs `r5_cal` 12.33 and BF16 **6.73**), held-out perplexity dropped from 21.52 to **19.80**, KL vs BF16 dropped 30% (0.535 → **0.375**), and top-1 agreement vs BF16 rose from 77.7% to **82.7%**. Runs on card 0 at **13.20 tok/s** mean (69.34 ms median, 69.61 ms on-card trace, **501 GB/s** on `gate+up`, **498 GB/s** on `down`) in **29.79 GiB** of 31.58 GiB DRAM, matching the CPU reference on **64/64** checked next tokens (PCC > 0.99919) with zero thermal trips.
 - **Faster decode kernel:** dropping the round-robin DRAM read handoff and parallelizing the attention gather raised real Llama-3.3-70B decode on card 0 from 12.73 to **14.76 tok/s** (median 64.94 ms/token, 64.33 ms on-card trace) with bit-identical logits and no repack. 8B `r5_cal` rose from 87.9 to **93.3 tok/s** (median 9.21 ms/token).
@@ -873,7 +875,49 @@ All 256 tokens match the earlier 8B run, DRAM is unchanged at 3.29 GiB, and ther
 
 Both new runs shared the host with a background 70B packing job, which added occasional host stalls (one 8B token took 115 ms). The mean figures include those stalls; the median and the on-card trace are closer to the kernel's own speed.
 
+## Whole-token trace and optimized speculative decoding
+
+| Real Llama-3.3-70B `r5_cal`, Card 0, 4 × 64 tokens | Decode speed | Speedup | Greedy tokens matching baseline |
+| :--- | :---: | :---: | :---: |
+| Single-token baseline (`M=1`) | 14.76 tok/s | 1.00× | — |
+| Whole-token trace with on-device argmax (`M=1`, `--whole-trace`) | **15.58 tok/s** | 1.06× | **256/256** |
+| Initial speculative decoding (70B `M=4` + 8B draft) | 20.80 tok/s | 1.41× | **256/256** |
+| Speculative decoding with on-device argmax and contiguous transfers | 21.65 tok/s | 1.47× | **256/256** |
+| Optimized speculative decoding with NOC DMA RMSNorm | **24.97 tok/s** | **1.69×** | **256/256** |
+
+![Real 70B decode progression](../assets/chart-70b-decode.png)
+
+**Whole-token `M=1` trace.** `decode_llama_card.py --whole-trace` places the embedding and RoPE tables in card DRAM. One captured trace per token loads the input embedding and RoPE vectors, runs all 80 layers and the output head, selects the next token with an on-device argmax, and advances the decoding state. The host queues the traces and reads all generated tokens at the end. Mean time dropped from 67.77 ms to **64.18 ms** (median 64.94 → **64.17 ms**). The additional embedding storage raised DRAM use to **29.67 / 31.58 GiB**. The whole-token timing averages all 64 tokens per prompt, including the first token after the prompt; the baseline times the 63 subsequent decode steps.
+
+**Contiguous transfers and on-device argmax.** The speculative verifier now moves contiguous blocks between gate/up, down and output-head buffers and writes the SiLU product back into the gate buffer. A 32-core argmax returns only the selected token IDs to the host. This reduced the 70B `M=4` trace from 105.11 to **102.76 ms**, and suite speed rose from 20.80 to **21.65 tok/s**.
+
+**RMSNorm NOC transfers.** Profiling showed that RMSNorm took 25.59 ms of the 102.95 ms verify trace. Hardware NOC DMA now scatters each normalized row into the multi-row input, and the broadcast to the other cores is split across NOC 0 and NOC 1. In a standalone benchmark, 161 four-row RMSNorms dropped from 25.80 to **10.30 ms**. The full verify trace dropped to **87.26 ms**; the 8B draft trace takes **9.14 ms**. Both models remain resident in **31.02 / 31.71 GiB** DRAM.
+
+| Prompt (tok/s, 64 tokens, Card 0) | Initial spec | On-device argmax | Optimized RMSNorm | Acceptance | Tok / step | Bit-identical to `M=1` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `factual` | 18.78 | 19.39 | **22.86** | 61.2% | 2.78 | **64/64** |
+| `math` | 22.27 | 22.72 | **26.86** | 78.9% | 3.37 | **64/64** |
+| `code` | 18.50 | 19.37 | **21.87** | 57.1% | 2.67 | **64/64** |
+| `json` | 24.90 | 26.66 | **29.90** | 94.0% | 3.76 | **64/64** |
+| **4-prompt suite** | **20.80** | **21.65** | **24.97** | **70.9%** | **3.08** | **256/256** |
+| `wikitext` (64-tok cont.) | 17.32 | 19.91 | **22.51** | 59.4% (41/69) | 2.78 | — |
+
+Raw results and the log summary for the 24.97 tok/s run are in [`docs/decode-benchmarks/`](decode-benchmarks/). All optimized runs reported zero thermal trips.
+
+Reproduction on Card 0:
+
+```bash
+export TT_VISIBLE_DEVICES=0 OMP_NUM_THREADS=2
+nice -n 10 python probes/decode_llama_card.py --recipe r5_cal_whole \
+  --packed weights/llama70b_real --tokens 64 --max-len 256 --whole-trace --no-verify \
+  --out out/r70n_whole.json
+nice -n 10 python probes/decode_spec_card.py --M 4 --sbk 32 --tokens 64 --max-len 256 \
+  --wikitext-tokens 64 --ref-json out/r70n.json --out out/spec70_m4_opt2.json
+```
+
 ## Speculative decoding on one P150a: 70B `M=4` verify + 8B draft
+
+This section records the initial speculative implementation; the optimized results are above.
 
 Because the independent-streaming kernel already reaches **497 GB/s** of P150a's 512 GB/s GDDR6 bandwidth, single-token (`M=1`) decode of 70B `r5_cal` hits a physical ceiling near 15.5 tok/s. Blackhole's `_llk_math_custom_mm_` natively supports multi-row `Tile([M, 32])` inputs for `M ∈ {1, 2, 4}` with `DefaultSplitAcc`, amortizing one DRAM weight read across `M=4` tokens at virtually identical matmul latency (`gate+up`: 453.7 vs 451.0 µs, `down`: 240.9 vs 243.2 µs, `min_pcc = 0.999992`) and zero weight repack.
 

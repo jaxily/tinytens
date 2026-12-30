@@ -296,7 +296,34 @@ def memory():
     save(fig, "chart-memory-fit.png")
 
 
+def decode70():
+    labels = [
+        "Single-token baseline (M=1)",
+        "Whole-token trace (M=1)",
+        "Initial speculative decoding",
+        "Speculative + on-device argmax",
+        "Optimized speculative decoding",
+    ]
+    values = [14.76, 15.58, 20.80, 21.65, 24.97]
+    colors = [SLATE, TEAL, CYAN, CYAN, AMBER]
+    fig, ax = plt.subplots(figsize=(12, 5.2))
+    fig.subplots_adjust(left=0.27, right=0.97, top=0.79, bottom=0.15)
+    y = list(range(len(values)))[::-1]
+    ax.barh(y, values, color=colors, height=0.62)
+    ax.set_yticks(y, labels)
+    for yi, v in zip(y, values):
+        ax.text(v + 0.35, yi, f"{v:.2f} tok/s", va="center", fontsize=12, weight="bold")
+    ax.set_xlim(0, 30)
+    ax.set_xlabel("Measured end-to-end tokens/s (higher is better)")
+    ax.tick_params(axis="y", length=0)
+    hgrid(ax)
+    fig.suptitle("Llama-3.3-70B decode on one Blackhole P150a", x=0.03, y=0.96, ha="left", fontsize=18, weight="bold")
+    fig.text(0.03, 0.865, "Real r5_cal weights, Card 0, 4 prompts × 64 tokens. Every run generated the same 256 tokens.", color=MUTED, fontsize=11)
+    save(fig, "chart-70b-decode.png")
+
+
 if __name__ == "__main__":
+    decode70()
     speed()
     quality()
     memory()
