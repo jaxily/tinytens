@@ -1,0 +1,13 @@
+{
+  "peak_process_tree_rss_mib": 3036.6,
+  "min_available_ram_mib": 19838,
+  "max_compiler_processes": 0,
+  "observed_devices": [
+    "/dev/tenstorrent/0"
+  ],
+  "stop_reason": null,
+  "thermal_before": 0,
+  "exit_code": 0,
+  "thermal_after": 0,
+  "wall_seconds": 1034.0462608337402
+}

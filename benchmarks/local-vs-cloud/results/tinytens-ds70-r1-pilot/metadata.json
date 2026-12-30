@@ -1,0 +1,92 @@
+{
+  "recipe": "r5_cal",
+  "weights": "weights/ds70_real",
+  "device": "0",
+  "hardware": "Tenstorrent Blackhole P150a, card 0 (PCIe Gen5 x16)",
+  "decoding": "greedy",
+  "max_new_tokens": 4096,
+  "max_context": 4608,
+  "chat_template": "model tokenizer chat template, date_string=29 Dec 2026, no custom system prompt",
+  "prompt_provenance": "reconstructed",
+  "prompts_sha256": "127ea74a1d4f760d77ee1e931a80f3d0af1017ce0981c39bc05bb5a48c406eea",
+  "runner_sha256": "c373638404f01f13ce70960c0acb2392993b6be38e6f15ca00b3d0be5305188e",
+  "started_at": "2026-12-29T22:38:46-0800",
+  "available_ram_before_kib": 21509840,
+  "thermal_before": {
+    "tenstorrent!0": 0
+  },
+  "resource_limits": {
+    "nice": 10,
+    "OMP_NUM_THREADS": "2",
+    "torch_threads": 2
+  },
+  "status": "completed",
+  "packed": {
+    "repo": "deepseek-ai/DeepSeek-R1-Distill-Llama-70B",
+    "rev": "main",
+    "recipe": "r5_cal",
+    "layers": 80,
+    "target_bpw": 3.3,
+    "head_fmt": "bfp8"
+  },
+  "open_devices": [
+    "/dev/tenstorrent/0"
+  ],
+  "load_and_warmup_seconds": 58.35473148099845,
+  "dram_bytes": 31184798208,
+  "kv_bytes": 1531052032,
+  "dram_total": 33910295552,
+  "checks": [
+    {
+      "group": "qkv",
+      "layer": 0,
+      "pcc": 0.9999969950695916,
+      "rel_err": 0.006895216181874275
+    },
+    {
+      "group": "o",
+      "layer": 0,
+      "pcc": 0.9999924825709686,
+      "rel_err": 0.005727653857320547
+    },
+    {
+      "group": "gu",
+      "layer": 0,
+      "pcc": 0.9999924149486782,
+      "rel_err": 0.0057717375457286835
+    },
+    {
+      "group": "down",
+      "layer": 0,
+      "pcc": 0.999992431531833,
+      "rel_err": 0.005734709557145834
+    }
+  ],
+  "peak_host_rss_bytes": 3430404096,
+  "thermal_after": {
+    "tenstorrent!0": 0
+  },
+  "ended_at": "2026-12-29T22:55:53-0800",
+  "run_id": "tinytens-ds70-r1-pilot",
+  "arm": "DS70",
+  "base_sha": "ca676eb",
+  "cloud_baseline": "../gpt-6.2-sol-medium-pilot/RESULTS.md",
+  "passed": 2,
+  "attempted": 5,
+  "aggregate_decode_tokens_per_second": 12.537053118029803,
+  "total_answer_seconds": 967.4646717010037,
+  "scoring_note": "Reasoning models emit <think>...</think> before the answer. Code and JSON checks were run on the text after </think> (outputs_final_answer.json); evaluation.json is that scoring. evaluation_raw_output.json scores the full output including reasoning.",
+  "monitor": {
+    "peak_process_tree_rss_mib": 3036.6,
+    "min_available_ram_mib": 19838,
+    "max_compiler_processes": 0,
+    "observed_devices": [
+      "/dev/tenstorrent/0"
+    ],
+    "stop_reason": null,
+    "thermal_before": 0,
+    "exit_code": 0,
+    "thermal_after": 0,
+    "wall_seconds": 1034.0462608337402
+  }
+}

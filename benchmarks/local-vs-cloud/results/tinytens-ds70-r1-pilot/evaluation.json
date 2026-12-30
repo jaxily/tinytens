@@ -1,0 +1,151 @@
+{
+  "task1_merge_intervals": {
+    "cloud": {
+      "error": "Traceback (most recent call last):\n  File \"/private/tmp/tinytens-pub/benchmarks/local-vs-cloud/results/tinytens-ds70-r1-pilot/evaluate.py\", line 158, in <module>\n    child(json.load(sys.stdin))\n  File \"/private/tmp/tinytens-pub/benchmarks/local-vs-cloud/results/tinytens-ds70-r1-pilot/evaluate.py\", line 45, in child\n    exec(compile(ast.Module(body=selected, type_ignores=[]), \"<candidate>\", \"exec\"), ns)\n  File \"<candidate>\", line 4, in <module>\nTypeError: unsupported operand type(s) for |: 'type' and 'type'\n",
+      "tests": [],
+      "passed_count": 0
+    },
+    "local": {
+      "error": "no complete function implementation found",
+      "tests": [],
+      "passed_count": 0,
+      "total_count": 0
+    }
+  },
+  "task2_add_item": {
+    "cloud": {
+      "implementation": "def add_item(item, items=None):\n    if items is None:\n        items = []\n    items.append(item)\n    return items",
+      "tests": [
+        {
+          "name": "independent defaults",
+          "passed": true
+        },
+        {
+          "name": "caller-supplied list",
+          "passed": true
+        },
+        {
+          "name": "empty supplied list",
+          "passed": true
+        },
+        {
+          "name": "default after supplied list",
+          "passed": true
+        },
+        {
+          "name": "keyword arguments",
+          "passed": true
+        },
+        {
+          "name": "explicit None",
+          "passed": true
+        }
+      ],
+      "passed_count": 6,
+      "total_count": 6
+    },
+    "local": {
+      "implementation": "def add_item(item, items=None):\n    if items is None:\n        items = []\n    items.append(item)\n    return items",
+      "tests": [
+        {
+          "name": "independent defaults",
+          "passed": true
+        },
+        {
+          "name": "caller-supplied list",
+          "passed": true
+        },
+        {
+          "name": "empty supplied list",
+          "passed": true
+        },
+        {
+          "name": "default after supplied list",
+          "passed": true
+        },
+        {
+          "name": "keyword arguments",
+          "passed": true
+        },
+        {
+          "name": "explicit None",
+          "passed": true
+        }
+      ],
+      "passed_count": 6,
+      "total_count": 6
+    }
+  },
+  "task4_property_json": {
+    "cloud": {
+      "strict_json_only": false,
+      "parsed": {
+        "purchase_price": 700000,
+        "renovation_cost": 50000,
+        "total_investment": 750000,
+        "annual_rental_income": 78000,
+        "annual_operating_expenses": 18000,
+        "annual_noi": 60000,
+        "unlevered_yield_pct": 8.0
+      },
+      "fields": {
+        "purchase_price": true,
+        "renovation_cost": true,
+        "total_investment": true,
+        "annual_rental_income": true,
+        "annual_operating_expenses": true,
+        "annual_noi": true,
+        "unlevered_yield_pct": true
+      },
+      "exact_keys": true,
+      "passed": true
+    },
+    "local": {
+      "strict_json_only": false,
+      "parsed": {
+        "purchase_price": 700000,
+        "renovation_cost": 50000,
+        "total_investment": 750000,
+        "annual_rental_income": 78000,
+        "annual_operating_expenses": 18000,
+        "annual_noi": 60000,
+        "unlevered_yield_pct": 8
+      },
+      "fields": {
+        "purchase_price": true,
+        "renovation_cost": true,
+        "total_investment": true,
+        "annual_rental_income": true,
+        "annual_operating_expenses": true,
+        "annual_noi": true,
+        "unlevered_yield_pct": true
+      },
+      "exact_keys": true,
+      "passed": true
+    }
+  },
+  "task3_server_math": {
+    "expected": {
+      "A": {
+        "daily_tokens": 10368000,
+        "daily_kwh": 10.8,
+        "daily_cost": 3.24,
+        "cost_per_million": 0.3125,
+        "joules_per_token": 3.75,
+        "tokens_per_joule": 0.26666666666666666
+      },
+      "B": {
+        "daily_tokens": 6912000,
+        "daily_kwh": 4.800000000000001,
+        "daily_cost": 1.4400000000000002,
+        "cost_per_million": 0.20833333333333337,
+        "joules_per_token": 2.5,
+        "tokens_per_joule": 0.4
+      }
+    },
+    "relative": {
+      "tokens_per_joule_increase": 0.5,
+      "energy_reduction": 0.33333333333333337
+    }
+  }
+}
