@@ -138,6 +138,8 @@ Initial 3-layer probe (`q_proj` + `gate_proj`) with `CompressedTensorAssigner`:
 - [ ] **Phase 3 — Single-card Llama-3.3-70B** *(real 80-layer `r5_cal` model running on one card at 15.58 tok/s single-token and 24.97 tok/s speculative)* — apply the winning 8B recipe to 70B on a single 32 GB P150a (and compare against 2-card pipeline-parallel `BFP4`)
 - [ ] **Phase 4 — QuietBox 2 300B+ & Low-KV Graph Retrieval**
 
+Planning docs: [Long-context plan and Gemma 4 port](docs/LONG_CONTEXT_PLAN.md) and [Big-model plan, including what transfers to QuietBox 2](docs/BIG_MODEL_PLAN.md#what-transfers-to-quietbox-2).
+
 ---
 
 ## Quick Start

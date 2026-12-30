@@ -83,6 +83,29 @@ Too big for two cards at 3.0–3.6 bpw:
    - Engineering: FP8 dequant and name mapping about half a day; YaRN and shapes about a day; two-card layer split and hidden-state handoff 1–2 days; validation against a CPU reference per layer.
    - Total: roughly 3–5 working days after the current overnight runs, assuming no kernel rewrite is needed.
 
+## What transfers to QuietBox 2
+
+_Added December 30, 2026. The sections above are the December 29 research snapshot. Qwen3.8-Flash-Next is now the target model for QuietBox 2._
+
+**Target model: Qwen3.8-Flash-Next**, a 125B mixture-of-experts model with 6B active parameters. The plan is to run it at about **3.5 bits per weight on our two P150a cards**, as a rehearsal, and at **higher precision on QuietBox 2**.
+
+The QuietBox 2 hardware specifications have not been verified. Check its actual memory, chip count and interconnects before choosing the final precision or splitting plan.
+
+One open question for the two-card rehearsal: the December 29 estimate above counts Flash-Next's n-gram embeddings and MTP weights as well, and concluded that the whole checkpoint fits on two cards only at a lower bit rate. Before the two-card run, recompute the memory budget, including where the n-gram tables will live.
+
+| Technique | Current status | How it carries over |
+| --- | --- | --- |
+| BFP4/BFP8 packing and the squeezing pipeline | In use for Llama, DeepSeek and Qwen3.8-27B | Reuse the streaming pipeline that packs and calibrates weights with limited host memory. On QuietBox 2, use the same pipeline at higher precision to preserve more quality. |
+| FPU Gated DeltaNet | Qwen3.8-27B: 426 ms down to 4.7 ms ([fcbf200](https://github.com/jaxily/tinytens/commit/fcbf200)) | Reuse on Flash-Next's DeltaNet layers. The fixed-size state keeps long context cheap. |
+| FPU flash-decode attention | Qwen3.8-27B: 9.19–9.30 tok/s from 16 to 8,000 tokens ([78f8e50](https://github.com/jaxily/tinytens/commit/78f8e50)) | Reuse tiled KV caches, grouped-head mapping and on-device cache positions for Flash-Next's attention layers. |
+| Mixture-of-experts routing | Planned with the Gemma 4 26B A4B port | Take Gemma's on-card expert selection and dispatch to Flash-Next. |
+| Sparse attention | Planned | Query-aware top-k block selection prepares us to implement Flash-Next's Qwen Sparse Attention. |
+| KV compression | Planned: BFP8, then BFP4, plus token eviction or merging and prompt compression | Fits longer contexts into the memory left after loading a large model. The same calibration and quality checks apply. |
+| Two-card KV split | Planned | Extend from two cards to multiple chips: each chip attends over its part of the cache, and the chips merge small partial softmax results. |
+| GPQA harness and watchdog | In use ([2492458](https://github.com/jaxily/tinytens/commit/2492458)) | Resumable evaluations, consistent scoring, and a watchdog for faults and thermal warnings make long runs comparable across machines. |
+
+The detailed steps and their order are in [LONG_CONTEXT_PLAN.md](LONG_CONTEXT_PLAN.md).
+
 ## Sources
 
 - HF model cards and configs: `mistralai/Mistral-Medium-3.5-128B`, `ricursiveAI/Ripple-65B-Preview`, `Qwen/Qwen3.5-122B-A10B`, `Qwen/Qwen3.8-27B`, `Qwen/Qwen4-35B-A3B`, `google/gemma-4-31B-it`, `openai/gpt-oss-120b`, `mistralai/Mistral-Small-4-119B-2603`, `poolside/Laguna-S-2.1`
