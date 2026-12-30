@@ -1,9 +1,10 @@
-# TinyTens Results: Llama-3.1-8B Bake-off on Blackhole P150a
+# TinyTens Results: Llama-3.1-8B Bake-off and Real Llama-3.3-70B on Blackhole P150a
 
 Measured December 28–29, 2026 on a Blackhole P150a (firmware 19.15.0, tt-kmd 2.11.0). Hardware runs used `TT_VISIBLE_DEVICES=0` except where card 1 is named. The accelerator runs completed cleanly and both cards reported zero thermal trips.
 
 ## Summary
 
+- **Real Llama-3.3-70B-Instruct on one P150a:** all 80 layers were packed with `r5_cal` at 3.30 bpw (30.47 GB with BFP8 embeddings and lm_head). On card 0 the real model generates text at **12.73 tok/s** (78.55 ms/token) in **27.72 GiB** and matches the CPU reference on 64 of 64 checked next tokens. It scores **12.13** WikiText perplexity and **21.52** held-out perplexity, and its samples answer the math, code and JSON prompts correctly.
 - **Best ~3 bpw recipe: `r5_cal`.** It uses 3.30 bits per weight on a Llama-3.3-70B body, or 30.47 GB with BFP8 embeddings and lm_head. Compared with `r4_down`, WikiText perplexity fell from 18.14 to **17.53**, KL against BF16 from 0.656 to **0.626**, and top-1 agreement rose from 68.3% to **70.9%**. On 2,048 held-out tokens, perplexity fell from 41.05 to **38.00** and KL from 0.704 to **0.613**.
 - **Quality is still short of the target.** The goal is perplexity below 15. BFP4 is at 10.28 with 87.6% agreement. `r5_cal` now names Canberra in the factual sample, but its explanation is inaccurate and its code and JSON samples are weaker than `r4_down`'s.
 - **BFP8 embeddings and lm_head are effectively free.** Switching them from BF16 to BFP8 changed perplexity by at most 0.015 on every model tested.
@@ -12,8 +13,8 @@ Measured December 28–29, 2026 on a Blackhole P150a (firmware 19.15.0, tt-kmd 2
 - **80-layer 70B layout on one P150a:** the full layout, BFP8 head and embeddings, and a 4k BFP8 KV cache occupy **29.31 GiB** of 31.58 GiB usable DRAM with no OOM. One pass over the 80-layer weight stack takes **66.1 ms**, a projected **15.1 tok/s**.
 
 - **End-to-end 8B decode on card 0:** the fused decoder generates real text at **86.9 tok/s** (11.51 ms/token) with `r4_down`, up from 70.2 tok/s, and 77.0 tok/s with `bfp4`. It matches the CPU reference on 509 of 512 next-token choices. `r5_cal` runs at 87.9 tok/s and matches 252 of 256.
-- **End-to-end 70B decode on card 0:** the fused 80-layer Llama-3.3-70B decoder runs at **12.7 tok/s** (78.9 ms/token) in **27.72 GiB** with synthetic weights.
-- **Real 70B streaming pack:** the first 2 layers of `unsloth/Llama-3.3-70B-Instruct` were downloaded, packed and run on card 1 with PCC of at least 0.99999 against the CPU reference.
+- **Synthetic end-to-end 70B decode on card 0:** the fused 80-layer Llama-3.3-70B decoder runs at **12.7 tok/s** (78.9 ms/token) in **27.72 GiB** with synthetic weights.
+- **Streaming pack test:** the first 2 layers of `unsloth/Llama-3.3-70B-Instruct` were downloaded, packed and run on card 1 with PCC of at least 0.99999 against the CPU reference.
 
 The projected tok/s figures for the 8B and 70B stacks time only the linear weight matmuls. The end-to-end figure includes attention, norms, the lm_head and host I/O.
 
@@ -590,7 +591,7 @@ In the unfused decoder, layout bridges, RMSNorm and residual adds took 3.91 ms t
 
 Overall, 509 of 512 next-token choices agree. The individual fused matmuls match their CPU reference with PCC 0.99999. `tt_therm_trip_count` stayed at 0 on both cards.
 
-## End-to-end 80-layer Llama-3.3-70B decode on card 0
+## Synthetic end-to-end 80-layer Llama-3.3-70B decode on card 0
 
 `probes/decode_llama_card.py` is a config-driven version of the fused decoder. It reads the geometry and RoPE settings from a model's `config.json`. RMSNorm weights live in DRAM and the norm kernel fetches each one when needed, which keeps the 161 norms of a 70B model out of the root core's L1.
 
@@ -625,10 +626,10 @@ This run used the geometry from `unsloth/Llama-3.3-70B-Instruct` (80 layers, hid
 - No OOM, and every logit was finite across 32 generated tokens.
 - The first matrix of each group matched its CPU reference with PCC 0.99999.
 - `tt_therm_trip_count` stayed at 0 on both cards.
-- Synthetic weights check fit and speed only. 70B output quality has not been measured.
+- Synthetic weights check fit and speed only. The real-weight run below measures 70B output quality.
 - Run on the real Llama-3.1-8B `r4_down` weights, the same config-driven runner reached 86.9 tok/s and matched the CPU reference on 32 of 32 tokens of the factual prompt.
 
-## Real Llama-3.3-70B streaming pack
+## Llama-3.3-70B streaming pack test (2 layers)
 
 `probes/pack_70b_stream.py` downloads a Hugging Face checkpoint one safetensors shard at a time, quantizes and packs each layer, and deletes every shard that no remaining layer needs. Calibration activations are carried through the original BF16 layers, or through the already-compressed layers for `r5_seq`. The next shard downloads while the current layer is packed, and an interrupted run resumes from the last finished layer.
 
@@ -657,6 +658,241 @@ The test packed the first 2 layers of `unsloth/Llama-3.3-70B-Instruct` with the 
 | 1 | down | 28,672 × 8,192 | 0.999993 | 0.57% |
 
 All 8 checks passed with PCC of at least 0.999991, and `tt_therm_trip_count` stayed at 0.
+
+## Real-weight Llama-3.3-70B-Instruct decode on card 0
+
+This is the first end-to-end run of the real model on one P150a. Unlike the synthetic 12.7 tok/s run above, every weight here comes from `unsloth/Llama-3.3-70B-Instruct`, compressed with `r5_cal`.
+
+### Full 80-layer pack
+
+`probes/pack_70b_stream.py` packed all 80 layers with `r5_cal`, 64 calibration windows, AWQ scales searched on 1,024 output columns and a 4,096-wide block-diagonal `down_proj` Hessian. The run took 98 minutes, about 69 s per layer, with 12.2 GiB peak host memory. It downloaded 136.5 GB of shards, with the first shard already on disk from an earlier attempt, kept at most 9.97 GB of raw shards on disk and left none behind.
+
+| Compressed size | Bytes | GB |
+|---|---:|---:|
+| 80-layer body at 3.30 bpw | 28,236,054,528 | 28.24 |
+| Embeddings + lm_head (BFP8 at 8.5 bpw) | 2,232,680,448 | 2.23 |
+| **Total** | **30,468,734,976** | **30.47** |
+
+That matches the 30.47 GB projection. The pack directory itself is 35.0 GB because it stores the tables as BF16 and also keeps the resume state and a duplicate embedding file.
+
+| Layers | Mean bpw | Mean layer output error (relative MSE) |
+|---|---:|---:|
+| 0–9 | 3.359 | 0.040 |
+| 10–19 | 3.342 | 0.073 |
+| 20–29 | 3.325 | 0.110 |
+| 30–39 | 3.308 | 0.108 |
+| 40–49 | 3.292 | 0.126 |
+| 50–59 | 3.275 | 0.148 |
+| 60–69 | 3.258 | 0.158 |
+| 70–79 | 3.241 | 0.099 |
+
+The mean per-layer error is 0.108, peaking at 0.176 on layer 63. Error grows through the later layers while the bit budget slopes downward.
+
+### Speed and memory
+
+`probes/decode_llama_card.py --packed` generated 64 tokens for each of the four standard prompts. The body loaded in about 45 s and peak host memory was 5.8 GiB.
+
+| Measurement | Real `r5_cal` | Earlier synthetic `r4_down` |
+|---|---:|---:|
+| Mean ms/token | **78.55** | 78.88 |
+| Median ms/token | 78.42 | 78.72 |
+| End-to-end tok/s | **12.73** | 12.68 |
+| Whole token trace on card 0 | 78.18 ms | 78.15 ms |
+| Linear projections alone, unfused | 67.43 ms | 67.42 ms |
+
+| DRAM allocation | Bytes | GiB |
+|---|---:|---:|
+| 80-layer body weights and tile metadata | 28,510,332,928 | 26.55 |
+| BFP8 lm_head | 1,145,118,720 | 1.07 |
+| 256-token BF16 KV cache and RMSNorm weights | 104,988,672 | 0.10 |
+| **Total** | **29,760,440,832** | **27.72** |
+| Usable DRAM on card 0 | 33,910,295,552 | 31.58 |
+
+| Component | ms per token |
+|---|---:|
+| gate + up matmul | 35.31 |
+| down_proj matmul | 17.88 |
+| RoPE, KV, attention + o_proj | 11.89 |
+| q/k/v matmul | 7.82 |
+| Final norm + lm_head | 2.34 |
+| Residual add + RMSNorm | 1.79 |
+| SiLU × up | 0.44 |
+
+No OOM, every logit was finite, and `tt_therm_trip_count` stayed at 0 on both cards.
+
+### Agreement with the CPU reference
+
+`stack_matmul.unpack_matrix` decodes the packed bytes back into weights. On the earlier 2-layer pack it reproduced the saved reference weights exactly.
+
+| Layer 0 group | PCC | Relative error |
+|---|---:|---:|
+| qkv | 0.999995 | 0.56% |
+| o | 0.999992 | 0.58% |
+| gu | 0.999993 | 0.57% |
+| down | 0.999995 | 0.56% |
+
+`probes/check_packed_cpu.py` then ran the full 80-layer model on CPU, one unpacked layer at a time, teacher-forced over the first 16 generated tokens of each prompt. It used 4.4 GiB peak host memory.
+
+| Prompt | Next-token agreement | Mean logit PCC | First-token logit PCC |
+|---|---:|---:|---:|
+| factual | 16/16 | 0.99940 | 0.99955 |
+| math | 16/16 | 0.99925 | 0.99858 |
+| code | 16/16 | 0.99949 | 0.99936 |
+| json | 16/16 | 0.99924 | 0.99944 |
+
+All 64 checked next-token choices match the CPU reference.
+
+### Quality on the 8B evaluation sets
+
+The same evaluation text was scored on card 0 with `--eval-text` and `--held-text`. To confirm that the on-card scorer agrees with the CPU one, it was also run on the 8B `r5_cal` weights.
+
+| Model | Scored on | WikiText PPL | Held-out PPL | Suite NLL |
+|---|---|---:|---:|---:|
+| Llama-3.1-8B BF16 | CPU | 9.37 | 21.68 | 1.324 |
+| Llama-3.1-8B BFP4 | CPU | 10.28 | 23.08 | 1.246 |
+| Llama-3.1-8B `r5_cal` | CPU | 17.53 | 38.00 | 1.172 |
+| Llama-3.1-8B `r5_cal` | card 0 | 17.63 | 38.57 | 1.159 |
+| **Llama-3.3-70B `r5_cal`** | card 0 | **12.13** | **21.52** | 1.841 |
+
+Per-prompt suite NLL for the 70B model: factual 1.745, math 2.953, code 0.824, json 0.388, reasoning 1.410, science 3.723.
+
+- The compressed 70B model is well ahead of the compressed 8B model on both perplexity sets and roughly level with BF16 8B on the held-out set. It is still behind BF16 and BFP4 8B on the 512-token WikiText set.
+- No BF16 Llama-3.3-70B baseline was measured, so the loss caused by compression at 70B is not yet known.
+- Suite NLL is higher than for 8B. It scores short reference answers, and this model tends to open with longer preambles, so it partly reflects style.
+
+### 64-token generations
+
+#### real 70B factual
+
+````text
+The capital of Australia is Canberra. Canberra was chosen as the capital of Australia in 1908, after a long process of selection. Here's a brief history of why Canberra was chosen:
+
+In the late 19th century, Australia was a federation of six colonies, each with its own capital city. When the country
+````
+
+#### real 70B math
+
+````text
+To find out how much change Maya gets, we need to calculate the total cost of the pens and subtract it from the amount she paid.
+
+Step 1: Calculate the total cost of the pens.
+Total cost = Number of pens x Price per pen
+Total cost = 7 x $3
+Total cost = $
+````
+
+#### real 70B code
+
+````text
+### Fibonacci Function
+Here's a Python function that calculates the n-th Fibonacci number iteratively:
+
+```python
+def fibonacci(n):
+    """
+    Returns the n-th Fibonacci number iteratively.
+
+    Args:
+        n (int): The position of the Fibonacci number to return.
+
+    Returns:
+        int: The n-th
+````
+
+#### real 70B json
+
+````text
+Here is the extracted information as JSON:
+
+```json
+{
+  "name": "Alice",
+  "age": 34,
+  "city": "Lisbon"
+}
+```
+````
+
+All four answers are coherent and on task. The factual answer names Canberra and the correct 1908 selection year. The JSON answer is valid and correct and stopped after 37 tokens. The math and code answers were cut off by the 64-token limit before reaching the result.
+
+### Longer generations (up to 200 tokens)
+
+A second run continued the three unfinished prompts. Its first 64 tokens are identical to the run above.
+
+#### real 70B factual, longer
+
+````text
+The capital of Australia is Canberra. Canberra was chosen as the capital of Australia in 1908, after a long process of selection. Here's a brief history of why Canberra was chosen:
+
+In the late 19th century, Australia was a federation of six colonies, each with its own capital city. When the country became a single nation in 1901, there was a need for a new capital that would be neutral, not favoring any particular state. After a long debate, the Australian government decided to create a new city, rather than choosing an existing one, to serve as the capital.
+
+Several sites were considered, including Sydney, Melbourne, and Brisbane, but they were all seen as being too closely associated with their respective states. A committee was formed to find a suitable location, and after considering several options, they recommended a site between Sydney and Melbourne, which is where Canberra is located today.
+
+Canberra was chosen for several reasons:
+
+1. **Geographical location**: Canberra is situated
+````
+
+#### real 70B math, longer
+
+````text
+To find out how much change Maya gets, we need to calculate the total cost of the pens and subtract it from the amount she paid.
+
+Step 1: Calculate the total cost of the pens.
+Total cost = Number of pens x Price per pen
+Total cost = 7 x $3
+Total cost = $21
+
+Step 2: Subtract the total cost from the amount Maya paid.
+Change = Amount paid - Total cost
+Change = $50 - $21
+Change = $29
+
+So, Maya gets $29 in change.
+````
+
+#### real 70B code, longer
+
+````text
+### Fibonacci Function
+Here's a Python function that calculates the n-th Fibonacci number iteratively:
+
+```python
+def fibonacci(n):
+    """
+    Returns the n-th Fibonacci number iteratively.
+
+    Args:
+        n (int): The position of the Fibonacci number to return.
+
+    Returns:
+        int: The n-th Fibonacci number.
+
+    Raises:
+        ValueError: If n is less than 0.
+    """
+    if n < 0:
+        raise ValueError("n must be a non-negative integer")
+    elif n <= 1:
+        return n
+
+    # Initialize variables
+    a, b = 0, 1
+
+    # Iterate to calculate the n-th Fibonacci number
+    for _ in range(2, n + 1):
+        a, b = b, a + b
+
+    return b
+
+
+# Example usage
+if __name__ == "__main__":
+    n = 10
+    print(f"The {n}-th Fibonacci number is: {fib
+````
+
+The math answer reaches the correct $29 and the Fibonacci function is correct. The factual answer has two inaccuracies: Australia was not a federation in the late 19th century, and the capital site was chosen by Parliament rather than by a committee's recommendation. It does capture the Sydney–Melbourne compromise.
 
 ## 64-token generations
 
@@ -1127,6 +1363,14 @@ python probes/pack_70b_stream.py --work shards70 --out weights/p70 --calib-text 
 TT_VISIBLE_DEVICES=1 python probes/check_packed.py --packed weights/p70 --out c70.json
 python probes/pack_70b_stream.py --recipe r5_cal --work shards70_real --out weights/llama70b_real \
   --calib-text calib5.txt --calib-windows 64 --awq-cols 1024 --down-block 4096
+
+# Real-weight 70B decode, CPU check and on-card scoring
+TT_VISIBLE_DEVICES=0 python probes/decode_llama_card.py --packed weights/llama70b_real --recipe r5_cal \
+  --tokens 64 --save-logits r70_logits.pt --out r70.json
+python probes/check_packed_cpu.py --packed weights/llama70b_real --logits r70_logits.pt --tokens 16 --out r70cpu.json
+TT_VISIBLE_DEVICES=0 python probes/decode_llama_card.py --packed weights/llama70b_real --recipe r5_cal \
+  --prompts factual,math,code --tokens 200 --stop-at-eos --no-verify \
+  --eval-text wiki_test.txt --held-text held5.txt --out r70eval.json
 
 # Dashboard charts
 python probes/plot_charts.py

@@ -69,6 +69,32 @@ def pack_matrix(w, a2d, banks=8):
     return out
 
 
+UNPACK = {0: _b.unpack_bfp8, 1: _b.unpack_bfp4, 2: _b.unpack_bfp2}
+
+
+def unpack_bank(buf, f, kt):
+    """Inverse of one bank of pack_matrix: returns [K, N / banks] float32."""
+    f = np.asarray(f)
+    sizes = TILE_BYTES[f]
+    offs = np.concatenate([[0], np.cumsum(sizes)[:-1]])
+    tiles = np.zeros((f.size, 1024), np.float32)
+    for fi, fn in UNPACK.items():
+        idx = np.nonzero(f == fi)[0]
+        if not idx.size:
+            continue
+        sz = int(TILE_BYTES[fi])
+        raw = np.ascontiguousarray(np.asarray(buf)[offs[idx][:, None] + np.arange(sz)]).view(np.uint32)
+        tiles[idx] = np.asarray(fn(raw.ravel(), row_major_output=True)).reshape(idx.size, 1024)
+    per = f.size // kt
+    return torch.from_numpy(tiles.reshape(per, kt, 32, 32).transpose(1, 2, 0, 3).reshape(kt * 32, per * 32).copy())
+
+
+def unpack_matrix(parts, a2d):
+    """Inverse of pack_matrix: returns the [K, N] float32 matrix."""
+    order = bank_order(a2d, len(parts))
+    return torch.cat([unpack_bank(p, order[b], a2d.shape[0]) for b, p in enumerate(parts)], 1)
+
+
 def dram_buffer(dev, per_bank):
     """Upload a [banks, bytes] uint8 array as a width-sharded DRAM tensor."""
     banks, n = per_bank.shape

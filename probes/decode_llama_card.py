@@ -26,7 +26,7 @@ import torch
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ttnn  # noqa: E402
 import stack_matmul as S  # noqa: E402
-from bakeoff_8b import DEFAULT_SNAP, SUITE, chat_ids  # noqa: E402
+from bakeoff_8b import DEFAULT_SNAP, SUITE, build_eval, chat_ids  # noqa: E402
 from bench_stack_70b import resample  # noqa: E402
 from bfp import FMT_INDEX, PROJS, pcc, qdq, qdq_bfp2_mse  # noqa: E402
 from decode_8b_card import (  # noqa: E402
@@ -120,6 +120,11 @@ class PackedSource:
         self.meta = json.load(open(os.path.join(self.dir, "packed.json")))
         if self.meta["cores"] != 8 * args.cpb:
             raise SystemExit(f"packed for {self.meta['cores']} cores")
+        if self.meta["layers"] != cfg.nl:
+            raise SystemExit(f"packed {self.meta['layers']} of {cfg.nl} layers")
+        if self.meta.get("head_fmt", args.head_fmt) != args.head_fmt:
+            raise SystemExit(f"packed lm_head is {self.meta['head_fmt']}")
+        Layout(os.path.join(self.dir, "layout.npz"), "bfp4", cfg.H).validate(cfg.nl)
         self.lay = dict(np.load(os.path.join(self.dir, "layout.npz")))
         self.ro = torch.from_numpy(self.lay["residual_order"].astype(np.int64))
         self.args = args
@@ -131,7 +136,12 @@ class PackedSource:
         name = next(g for g, ps in GROUPS.items() if ps == projs)
         d = torch.load(os.path.join(self.dir, f"{li}.pt"), mmap=True)
         parts = [d[name][b].numpy() for b in range(8)]
-        return parts, None
+        a = fuse([self.assign(li, p) for p in projs], nc)
+        want = S.TILE_BYTES[S.bank_order(a)].sum(1)
+        if any(p.size != w for p, w in zip(parts, want)):
+            raise SystemExit(f"layer {li} {name}: packed bytes do not match the layout")
+        enc = S.unpack_matrix(parts, a) if li == 0 and not self.args.no_verify else None
+        return parts, enc
 
     def norms(self, li):
         d = torch.load(os.path.join(self.dir, f"{li}.pt"), mmap=True)
@@ -139,7 +149,7 @@ class PackedSource:
 
     def tables(self):
         t = torch.load(os.path.join(self.dir, "tables.pt"), mmap=True)
-        return t["emb"].clone(), t["norm"].clone(), t["head"].clone()
+        return t["emb"], t["norm"], t["head"]
 
 
 class SyntheticSource:
@@ -426,9 +436,46 @@ class LlamaDecoder:
             self.t_full = None
 
 
+def score(D, seq, s, e):
+    """Teacher-forced NLL of seq[s:e] on the card."""
+    D.pos = 0
+    for t in seq[:s - 1]:
+        D.forward(int(t), want_logits=False)
+    tot = 0.0
+    for i in range(s, e):
+        lg = D.forward(int(seq[i - 1]))
+        tot -= float(torch.log_softmax(lg, -1)[int(seq[i])])
+    check_thermal()
+    return tot
+
+
+def evaluate_card(D, tok, args):
+    out = {}
+    if args.eval_text:
+        batch, meta = build_eval(tok, open(args.eval_text).read())
+        nll, n, per = 0.0, 0, {}
+        for bi, (name, s, e) in enumerate(meta):
+            v = score(D, batch[bi], s, e)
+            if name == "ppl":
+                nll += v
+                n += e - s
+            else:
+                per[name] = v / (e - s)
+        out.update(ppl=math.exp(nll / n), ppl_tokens=n, suite_nll=float(np.mean(list(per.values()))), suite=per)
+        print(json.dumps(out), flush=True)
+    if args.held_text:
+        cw, k = 256, args.held_windows
+        ids = tok(open(args.held_text).read()[: k * cw * 8], add_special_tokens=False)["input_ids"]
+        assert len(ids) >= k * cw
+        nll = sum(score(D, [tok.bos_token_id] + ids[i * cw:(i + 1) * cw], 1, cw + 1) for i in range(k))
+        out["held"] = dict(ppl=math.exp(nll / (k * cw)), tokens=k * cw)
+        print(json.dumps(out["held"]), flush=True)
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--snap", default=DEFAULT_SNAP, help="directory holding config.json and the tokenizer")
+    ap.add_argument("--snap", default="", help="directory holding config.json and the tokenizer; defaults to --packed when set")
     ap.add_argument("--config", default="", help="config.json path; defaults to <snap>/config.json")
     ap.add_argument("--recipe", required=True)
     ap.add_argument("--weights", default="")
@@ -448,8 +495,14 @@ def main():
     ap.add_argument("--sdpa-fp32", action="store_true")
     ap.add_argument("--trace-mb", type=int, default=256)
     ap.add_argument("--no-verify", action="store_true")
+    ap.add_argument("--eval-text", default="", help="also score the bake-off evaluation set on the card")
+    ap.add_argument("--held-text", default="", help="also score held-out 256-token windows on the card")
+    ap.add_argument("--held-windows", type=int, default=8)
+    ap.add_argument("--stop-at-eos", action="store_true")
+    ap.add_argument("--save-logits", default="", help="write card logits here for an offline CPU comparison")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
+    args.snap = args.snap or args.packed or DEFAULT_SNAP
     torch.set_grad_enabled(False)
     torch.manual_seed(0)
     cfg = Config(args.config or os.path.join(args.snap, "config.json"))
@@ -466,6 +519,9 @@ def main():
     res = {"recipe": args.recipe, "device": os.environ.get("TT_VISIBLE_DEVICES"), "synthetic": args.synthetic,
            "geometry": dict(H=cfg.H, I=cfg.I, layers=cfg.nl, heads=cfg.nh, kv_heads=cfg.nkv, head_dim=cfg.hd, vocab=cfg.V),
            "tokens": args.tokens, "head_fmt": args.head_fmt, "thermal_before": check_thermal(), "samples": {}}
+    if args.packed:
+        res["packed"] = {k: src.meta.get(k) for k in ("repo", "recipe", "layers", "target_bpw", "calib_windows")}
+        res["packed"]["body_bytes"] = sum(s["bytes"] for s in src.meta["stats"])
     dev = ttnn.open_mesh_device(ttnn.MeshShape(1, 1), trace_region_size=args.trace_mb << 20)
     seqs, logits = [], []
     try:
@@ -487,6 +543,8 @@ def main():
                 lgs.append(lg.to(torch.bfloat16))
                 nxt = int(lg.argmax())
                 seq.append(nxt)
+                if args.stop_at_eos and nxt in STOP:
+                    break
                 if i + 1 < args.tokens:
                     t1 = time.perf_counter()
                     lg = D.forward(nxt)
@@ -503,12 +561,17 @@ def main():
             check_thermal()
         ms = np.array(times) * 1e3
         res.update(ms_per_token=float(ms.mean()), ms_median=float(np.median(ms)), tok_s=float(1e3 / ms.mean()))
+        if args.eval_text or args.held_text:
+            res["eval"] = evaluate_card(D, tok, args)
         res["breakdown_ms"] = D.breakdown()
         print(json.dumps({k: res[k] for k in ("ms_per_token", "tok_s", "dram_bytes", "breakdown_ms")}), flush=True)
     finally:
         ttnn.close_mesh_device(dev)
         res["thermal_after"] = thermal()
         json.dump(res, open(args.out, "w"), indent=1)
+    if args.save_logits:
+        torch.save({n: dict(prompt=list(s), ids=seq, logits=lg.to(torch.bfloat16)) for (n, s), seq, lg in zip(items, seqs, logits)},
+                   args.save_logits)
     if args.weights and not args.no_verify:
         torch.set_num_threads(os.cpu_count())
         ref = cpu_reference(src.m, args.weights, src.cpu_head, [s for _, s in items], seqs)
