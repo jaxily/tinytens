@@ -1,0 +1,9 @@
+{
+ "matrices": 400,
+ "projection_pass_s": 0.14673197199590504,
+ "projection_only_tok_s_upper": 6.815147281111357,
+ "dram_used_bytes": 17249558528,
+ "dram_used_gib": 16.064903259277344,
+ "dram_total_gib": 31.83142375946045,
+ "note": "Projection matmuls only, dispatched one matrix at a time from the host. Not full-model decode and not a trace."
+}

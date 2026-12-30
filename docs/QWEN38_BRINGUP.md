@@ -72,3 +72,14 @@ Build these in the following order. A first version can use ttnn elementwise ops
 - [ ] Run a short WikiText perplexity check and compare with the CPU packed and BF16 numbers.
 - [ ] Only after the above passes, run a GPQA Diamond subset and the Graphify repo test. Leave MTP speculative decoding and longer contexts until basic decode is verified.
 - [ ] Commit and push each verified step.
+
+## Status 30 Dec 2026, 07:52 PT
+
+Card 0 only. Card 1 was not opened.
+
+- Card-layout pack weights/qwen38_27b_55bpw_card is complete: 64 layers, embedding and lm_head, 5.511 bpw body, 18.14 GiB. Decoded layer weight relative error vs BF16 averages 0.09505, versus 0.09465 for the old CPU pack. Embedding 0.007549, lm_head 0.007571.
+- New kernels on Card 0, synthetic inputs, relative error vs the reference formulas: short conv 1.4e-8, gates/QK 1.3e-7, DeltaNet step 0 (48 heads, one state shard per core because one core L1 cannot hold the 3 MiB state), gated RMSNorm 1.2e-7, attention split/RoPE/output gate <= 5.3e-8.
+- Layer 0 DeltaNet, 12 tokens: mean relative error 0.0078, max 0.0273, state 0.0092, conv 0.0091.
+- Layer 3 gated attention, 12 tokens: mean relative error 0.0030, max 0.0050.
+- Full 64 layers, 12-token prompt: top-1 agreement 12/12, next token " Berlin" matches the CPU reference on the same card-layout weights. Greedy continuation " Berlin. The capital" matches the known BF16 continuation. Final hidden relative error max 0.0352; logits relative error max 0.0484. This hybrid path uses ttnn.matmul on dequantised weights, the new kernels, and host RMSNorm/softmax. Its measured decode rate is 0.0019 tok/s because each token reloads and decodes every layer on the host.
+- Compressed projections: layer 0 qkv matmul PCC 0.99994, relative error 0.0144 with HiFi4 and fp32 accumulation. All 400 body projections resident in DRAM use 16.06 GiB of 31.83 GiB. One host-dispatched pass over those 400 matmuls took 0.147 s, about 6.8 tok/s if projections were the only cost. That is not a full-model decode measurement, and no whole-token trace was captured.

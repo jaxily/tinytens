@@ -1,0 +1,11 @@
+{
+ "layer": 0,
+ "name": "linear_attn.in_proj_qkv.weight",
+ "K": 5120,
+ "N": 10240,
+ "rel_err": 0.014434181138632575,
+ "dram_bytes": 43501568,
+ "dram_total_gib": 31.83142375946045,
+ "matmul_ms": 0.1370607002172619,
+ "weight_bytes": 43286528
+}
