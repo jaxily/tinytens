@@ -254,7 +254,7 @@ Measurements: [`out/qwen38/decode_ctx_scaling.json`](../out/qwen38/decode_ctx_sc
 | --- | ---: | ---: | ---: | --- |
 | Qwen3.8-27B DeltaNet recurrence, BRISC → Tensix FPU (48 layers) | 426.45 ms/token | 4.70 ms/token | **90.7×** | [`fcbf200`](https://github.com/jaxily/tinytens/commit/fcbf200) |
 | Qwen3.8-27B full traced decode, same change | 1.81 tok/s | 6.07–6.40 tok/s | **3.35–3.53×** | [`fcbf200`](https://github.com/jaxily/tinytens/commit/fcbf200) |
-| Qwen3.8-27B attention at 1,024 tokens, scalar BRISC → tile-cache flash decode | 0.675 tok/s | 9.281 tok/s | **13.7×** | this change |
+| Qwen3.8-27B attention at 1,024 tokens, scalar BRISC → tile-cache flash decode | 0.675 tok/s | 9.281 tok/s | **13.7×** | [`78f8e50`](https://github.com/jaxily/tinytens/commit/78f8e50) |
 | Qwen3.8-27B host-reloading bring-up → final resident FPU decoder | 0.0019 tok/s | 6.07–6.40 tok/s | **about 3,200–3,400×** | [`63e2b26`](https://github.com/jaxily/tinytens/commit/63e2b26), [`b5966c9`](https://github.com/jaxily/tinytens/commit/b5966c9), [`fcbf200`](https://github.com/jaxily/tinytens/commit/fcbf200) |
 | 8B: host non-matrix ops → single on-card trace | 20.2 tok/s | 70.2 tok/s | **3.48×** | [`84081f6`](https://github.com/jaxily/tinytens/commit/84081f6) |
 | 8B: fused residual add, RMSNorm and layouts | 70.2 tok/s | 86.9 tok/s | **1.24×** | [`a4216a0`](https://github.com/jaxily/tinytens/commit/a4216a0) |
