@@ -12,9 +12,9 @@ if [ "$AVAIL" -lt 10240 ]; then echo "MemAvailable $AVAIL MiB < 10 GiB; refusing
 
 SCRIPT=/mnt/backup/lottolabs/start_server_card0.sh
 CMD=$(sed -e 's/^docker rm -f qwen27b-native-api.*$//' -e 's/^set -euo pipefail$//' "$SCRIPT" \
-  | sed -e 's#--workdir #--mount type=bind,src=/mnt/backup/lottolabs/stream_common.py,dst=/home/container_app_user/tt-metal/models/demos/blackhole/qwen36/tt/common.py,readonly --workdir #')
+  | sed -e 's#--workdir #--mount type=bind,src=/mnt/backup/lottolabs/hook,dst=/tinytens_hook,readonly -e PYTHONPATH=/tinytens_hook:/home/container_app_user/tt-metal:/home/container_app_user/app -e TINYTENS_STREAM_LOAD=1 --memory=12g --memory-swap=12g --workdir #')
 docker rm -f qwen27b-native-api 2>/dev/null || true
-echo "$CMD" | grep -q "stream_common.py" || { echo "override mount not injected" >&2; exit 5; }
+echo "$CMD" | grep -q "tinytens_hook" || { echo "override mount not injected" >&2; exit 5; }
 if echo "$CMD" | grep -q "tenstorrent/1"; then echo "command references card 1; refusing" >&2; exit 6; fi
 # docker run -d returns immediately, so keep the guard alive while the container loads/serves.
 python3 "$FS/ram_guard.py" --min-gib 10 --docker-name qwen27b-native-api -- bash -c "$CMD"

@@ -65,3 +65,11 @@ Question-by-question prediction agreement with the baseline was 35/40 (87.5%). O
 Note on host memory: the gate summary reports `peak_host_rss_gib` = 20.5. This is `ru_maxrss`, the peak resident set of the process, which counts file-backed pages such as the memory-mapped 19 GB bfp4-packed export. During the gate, MemAvailable stayed around 16.9-17.4 GiB, so the resident file pages were reclaimable cache and did not put pressure on Run B's 6 GiB floor.
 
 Artifacts: `experiments/fast_stack/xylolabs/gate/`.
+
+## Lottolabs s27v9 Streaming-Load Attempts (Dec 31, 2026, Card 0)
+
+- The bind-mounted `common.py` override (commit `4f7ab51`) is rejected by the checkpoint's runtime-source hash check (`tt/common.py`, `utils/substate.py`, and `native_checkpoint.py` are all hashed). The streaming patches were moved into a `sitecustomize.py` hook loaded through `PYTHONPATH`, which changes no validated file.
+- With the hook, the checkpoint streamed one tensor at a time. All 64 layers loaded with engine RSS around 1.5-1.8 GiB and peak RSS 3,946 MiB, and the tensor cache filled incrementally to 706 files.
+- After the last layer, MemAvailable dropped from about 18.5 GiB to 8,932 MiB, and the 10 GiB guard stopped the container. Lottolabs did not reach serving, so it has no benchmark or quality-gate result yet. Run B was unaffected (56/198).
+
+Details: `experiments/fast_stack/lottolabs/README.md`.

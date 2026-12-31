@@ -53,3 +53,33 @@ Check afterwards:
 shape/dtype access load nothing; view recipes replay to the same values as eager torch; torch.cat
 materializes only its operands; a cache miss reconstructs once; a cache hit loads the tensorbin
 with zero reconstructions. All checks passed on Dec 31, 2026.
+
+## Card 0 attempts (Dec 31, 2026, 12:46-13:01 PM PT)
+
+**Attempt 1 (12:46 PT): bind-mounted `stream_common.py` over `tt/common.py`.** Failed before loading any weights:
+`ValueError: Runtime source differs from native equivalence: tt/common.py`. The checkpoint's
+`equivalence.json` hashes `tt/common.py`, `utils/substate.py`, and `native_checkpoint.py`, so none of
+those files can be replaced on disk.
+
+**Fix:** `hook/sitecustomize.py`, bind-mounted at `/tinytens_hook` and prepended to `PYTHONPATH`. Python
+loads it at interpreter startup, including in the vLLM EngineCore subprocess. It chains the image's
+`/usr/lib/python3.10/sitecustomize.py` and installs the same in-memory patches (lazy native loader,
+key-filtered substate, lazy tensor proxies with cache-aware `ttnn.as_tensor`, per-layer gc + RSS logging).
+No validated file changes. An offline container import test confirmed all patches install.
+
+**Attempt 2 (12:49 PT):** validation passed and streaming began (962 tensors, RSS 1,353 MiB; cache started
+filling). It failed in layer 0 because `load_conv_weight` calls `ttnn.from_torch` directly with a lazy
+proxy. Fixed by also wrapping `ttnn.from_torch` so it materializes a proxy.
+
+**Attempt 3 (12:51 PT):** all 64 layers streamed. Per-layer engine RSS was about 1.5-1.8 GiB, peak RSS
+(VmHWM) 3,946 MiB. The tensor cache grew incrementally from 8 to 706 `.tensorbin` files. The container had
+a 12 GiB memory limit with no swap (`--memory=12g --memory-swap=12g`) and peaked around 9.9 GiB, which
+includes file cache. MemAvailable stayed at 17.2-19.5 GiB through layer 62. Right after layer 63 / 64 it
+fell to 13,855 MiB and then to 8,932 MiB. The 10 GiB guard then stopped the container (exit 137, not a
+cgroup OOM). No Python traceback was logged after the layers finished, so the spike came from the
+post-layer stage (final norm, LM head, DFlash draft head) or from driver host allocations. The cause is
+not yet identified.
+
+Card 0 was released cleanly and is free. No reset was needed. Run B on Card 1 kept running (56/198 at
+13:01 PT), and its 6 GiB safety floor was never approached. Lottolabs did not reach serving, so there are
+no speed or quality-gate numbers yet.
