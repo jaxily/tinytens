@@ -37,7 +37,7 @@ from safetensors import safe_open
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import stack_matmul as S  # noqa: E402
 from bakeoff_8b import ATTN, MLP, hf, kn  # noqa: E402
-from bfp import FMT_INDEX, PROJS, proj_name, qdq_bfp2_mse  # noqa: E402
+from bfp import FMT_INDEX, PROJS, bfp_row, proj_name, qdq_bfp2_mse  # noqa: E402
 from decode_8b_card import GROUPS, fuse, head_table  # noqa: E402
 from decode_llama_card import Config, load_tokenizer  # noqa: E402
 from llama_stream import Llama  # noqa: E402
@@ -46,7 +46,7 @@ from round4_8b import awq_scale, bfp4_mse, bfp8_table, select_tiles, tile_scores
 from round5_8b import BIAS, DAMP, RECIPES, advance, gptq_inv, inverse_h, layer_weights  # noqa: E402
 
 HF = "https://huggingface.co"
-RECIPES = dict(RECIPES, r6_70b=dict(RECIPES["r5_cal"], kl=True, err=True))
+RECIPES = dict(RECIPES, r6_70b=dict(RECIPES["r5_cal"], kl=True, err=True), r5_cal_hi=dict(RECIPES["r5_cal"], hi=True))
 
 
 def disk_pct(path, extra=0):
@@ -181,11 +181,14 @@ def plan_for(cfg, conf, target, lw):
                 out[(li, p)] = min(tot, int(math.floor(min(1.0, sc * BIAS[p] * depth) * tot + 1e-9)))
         return out
 
+    hi_mode = bool(cfg.get("hi"))
+    attn_b, base_b, step_b = (8.5, 4.5, 4.0) if hi_mode else (4.5, 2.5, 2.0)
+
     def bpw(pl):
-        bits = attn * 4.5 * conf.nl
+        bits = attn * attn_b * conf.nl
         for (li, p), keep in pl.items():
             k, n = dims[p]
-            bits += k * n * 2.5 + keep * 1024 * 2.0
+            bits += k * n * base_b + keep * 1024 * step_b
         return bits / (body * conf.nl)
     lo, hi = 0.0, 3.0
     for _ in range(40):
@@ -234,29 +237,33 @@ def plan_boosted(conf, base_bpw, target, lw):
     return build(lo)
 
 
-def plan_layout(plan, conf):
-    """A bank-balanced tile layout with the plan's exact BFP4 counts, for fit checks."""
+def plan_layout(plan, conf, hi=False):
+    """A bank-balanced tile layout with the plan's exact upgraded tile counts, for fit checks."""
     rng = np.random.default_rng(0)
+    afmt = FMT_INDEX["bfp8"] if hi else FMT_INDEX["bfp4"]
+    up_fmt = FMT_INDEX["bfp8"] if hi else FMT_INDEX["bfp4"]
+    lo_fmt = FMT_INDEX["bfp4"] if hi else FMT_INDEX["bfp2"]
     out = {}
     for li in range(conf.nl):
         for p in ATTN:
             k, n = conf.dims[p]
-            out[f"{li}.{p}.a"] = np.full((k // 32, n // 32), FMT_INDEX["bfp4"], np.int8)
+            out[f"{li}.{p}.a"] = np.full((k // 32, n // 32), afmt, np.int8)
         for p in MLP:
             k, n = conf.dims[p]
-            t4 = select_tiles(torch.from_numpy(rng.random((k // 32, n // 32))), plan[(li, p)], 8)
-            out[f"{li}.{p}.a"] = np.where(t4.numpy(), FMT_INDEX["bfp4"], FMT_INDEX["bfp2"]).astype(np.int8)
+            t_up = select_tiles(torch.from_numpy(rng.random((k // 32, n // 32))), plan[(li, p)], 8)
+            out[f"{li}.{p}.a"] = np.where(t_up.numpy(), up_fmt, lo_fmt).astype(np.int8)
     return out
 
 
-def plan_bytes(plan, conf):
+def plan_bytes(plan, conf, hi=False):
     attn = sum(conf.dims[p][0] * conf.dims[p][1] for p in ATTN)
+    attn_b, base_b, step_b = (8.5, 4.5, 4.0) if hi else (4.5, 2.5, 2.0)
     per = []
     for li in range(conf.nl):
-        bits = attn * 4.5
+        bits = attn * attn_b
         for p in MLP:
             k, n = conf.dims[p]
-            bits += k * n * 2.5 + plan[(li, p)] * 1024 * 2.0
+            bits += k * n * base_b + plan[(li, p)] * 1024 * step_b
         per.append(bits / 8)
     return per
 
@@ -315,28 +322,112 @@ def inv_h(h, damp):
     return inverse_h(h, damp)
 
 
-def gptq_lean(w, h, keep, damp, obs=False, banks=0, tile_order=True, inv=None, block=0):
+def bfp8_mat(x):
+    return bfp_row(x.reshape(-1), 7).reshape(x.shape)
+
+
+def gptq_inv_hi(w, Hi, t8, block=128):
+    """gptq_inv with BFP4 base tiles and BFP8 upgraded tiles."""
+    k, n = w.shape
+    W = w.clone()
+    Hinv = torch.linalg.cholesky(Hi, upper=True)
+    Q = torch.empty_like(W)
+    for i1 in range(0, k, block):
+        i2 = min(i1 + block, k)
+        Wb = W[i1:i2].clone()
+        E = torch.empty_like(Wb)
+        Hb = Hinv[i1:i2, i1:i2]
+        for i in range(i2 - i1):
+            r = i1 + i
+            if r % 32 == 0:
+                cols = t8[r // 32].nonzero()[:, 0]
+                ci = (cols[:, None] * 32 + torch.arange(32)).reshape(-1)
+                full = cols.numel() == n // 32
+            row = Wb[i]
+            if full:
+                q = bfp_row(row, 7)
+            else:
+                q = bfp4_mse(row)
+                if ci.numel():
+                    q[ci] = bfp_row(row[ci], 7)
+            Q[r] = q
+            err = (row - q) / Hb[i, i]
+            if i + 1 < i2 - i1:
+                Wb[i + 1:].addr_(Hb[i, i + 1:], err, alpha=-1)
+            E[i] = err
+        if i2 < k:
+            W[i2:].addmm_(Hinv[i1:i2, i2:].T, E, alpha=-1)
+    return Q
+
+
+def balance_mlp_layout_hi(lay, li, banks=8):
+    """Bank-balance a BFP4/BFP8 MLP layer by upgraded BFP8 tile count."""
+    g, u, d = (f"{li}.{p}" for p in MLP)
+    if f"{g}.n" not in lay:
+        return
+    ag, au, ad = lay[g + ".a"], lay[u + ".a"], lay[d + ".a"]
+    T = ag.shape[1]
+    per = T // banks
+    cg = (ag == FMT_INDEX["bfp8"]).sum(0).astype(np.float64)
+    cu = (au == FMT_INDEX["bfp8"]).sum(0).astype(np.float64)
+    load = np.zeros((banks, 2))
+    slots = [[] for _ in range(banks)]
+    for t in np.argsort(-(cg + cu), kind="stable"):
+        best, cost = -1, np.inf
+        for b in range(banks):
+            if len(slots[b]) == per:
+                continue
+            c = ((load[b, 0] + cg[t]) / (cg.mean() * per + 1e-9)) ** 2 + ((load[b, 1] + cu[t]) / (cu.mean() * per + 1e-9)) ** 2
+            if c < cost:
+                best, cost = b, c
+        slots[best].append(int(t))
+        load[best] += (cg[t], cu[t])
+    for metric in (cg, cu, cg, cu):
+        for _ in range(T):
+            tot = np.array([metric[s].sum() for s in slots])
+            hi_b, lo_b = int(tot.argmax()), int(tot.argmin())
+            if tot[hi_b] - tot[lo_b] <= 1:
+                break
+            a_i = max(range(per), key=lambda i: metric[slots[hi_b][i]])
+            b_i = min(range(per), key=lambda i: metric[slots[lo_b][i]])
+            if metric[slots[hi_b][a_i]] <= metric[slots[lo_b][b_i]]:
+                break
+            slots[hi_b][a_i], slots[lo_b][b_i] = slots[lo_b][b_i], slots[hi_b][a_i]
+    order = np.array([t for s in slots for t in s], dtype=np.int64)
+    elem = (order[:, None] * 32 + np.arange(32)).reshape(-1)
+    lay[g + ".a"] = ag[:, order]
+    lay[u + ".a"] = au[:, order]
+    lay[d + ".a"] = ad[order]
+    lay[g + ".n"] = lay[g + ".n"][elem]
+    lay[u + ".n"] = lay[u + ".n"][elem]
+    lay[d + ".k"] = lay[d + ".k"][elem]
+
+
+def gptq_lean(w, h, keep, damp, obs=False, banks=0, tile_order=True, inv=None, block=0, hi=False):
     """tiled5 with chunked tile scoring and an optional block-diagonal Hessian."""
     k, n = w.shape
     kt = k // 32
     dh = torch.diag(h).clone() if isinstance(h, torch.Tensor) else torch.cat([torch.diag(b) for b in h])
     tot = kt * (n // 32)
+    run_inv = gptq_inv_hi if hi else gptq_inv
+    up_fmt = FMT_INDEX["bfp8"] if hi else FMT_INDEX["bfp4"]
+    lo_fmt = FMT_INDEX["bfp4"] if hi else FMT_INDEX["bfp2"]
     if block and k > block:
         blocks = h if isinstance(h, list) else [h[i:i + block, i:i + block].clone() for i in range(0, k, block)]
         invs = [inv_h(b, damp) for b in blocks]
         del blocks
         di = torch.cat([torch.diag(Hi) for Hi, _ in invs])
-        t4 = torch.ones(kt, n // 32, dtype=torch.bool) if keep >= tot else select_tiles(scores(w, 1.0 / di if obs else dh), keep, banks)
+        t_up = torch.ones(kt, n // 32, dtype=torch.bool) if keep >= tot else select_tiles(scores(w, 1.0 / di if obs else dh), keep, banks)
         q = torch.empty_like(w)
         for j, (Hi, dead) in enumerate(invs):
             r0 = j * block
             wb = w[r0:r0 + block].clone()
             wb[dead] = 0
-            q[r0:r0 + block] = gptq_inv(wb, Hi, t4[r0 // 32:(r0 + wb.shape[0]) // 32])
+            q[r0:r0 + block] = run_inv(wb, Hi, t_up[r0 // 32:(r0 + wb.shape[0]) // 32])
             invs[j] = None
-        return q, np.where(t4.numpy(), FMT_INDEX["bfp4"], FMT_INDEX["bfp2"]).astype(np.int8)
+        return q, np.where(t_up.numpy(), up_fmt, lo_fmt).astype(np.int8)
     Hi, dead = inv if inv is not None else inv_h(h, damp)
-    t4 = torch.ones(kt, n // 32, dtype=torch.bool) if keep >= tot else select_tiles(scores(w, 1.0 / torch.diag(Hi) if obs else dh), keep, banks)
+    t_up = torch.ones(kt, n // 32, dtype=torch.bool) if keep >= tot else select_tiles(scores(w, 1.0 / torch.diag(Hi) if obs else dh), keep, banks)
     imp = dh * sum_sq(w)
     inner = torch.argsort(imp.view(kt, 32), dim=1, descending=True)
     rows = torch.argsort(imp.view(kt, 32).sum(1), descending=True) if tile_order else torch.arange(kt)
@@ -346,11 +437,11 @@ def gptq_lean(w, h, keep, damp, obs=False, banks=0, tile_order=True, inv=None, b
     Hp = perm_rows(Hi, order)
     if inv is None:
         del Hi
-    qs = gptq_inv(ww, Hp, t4[rows])
+    qs = run_inv(ww, Hp, t_up[rows])
     del Hp, ww
     q = torch.empty_like(w)
     q[order] = qs
-    return q, np.where(t4.numpy(), FMT_INDEX["bfp4"], FMT_INDEX["bfp2"]).astype(np.int8)
+    return q, np.where(t_up.numpy(), up_fmt, lo_fmt).astype(np.int8)
 
 
 def perm_rows(h, order):
@@ -411,13 +502,14 @@ def quantize_layer(L0, H, X, ro, li, cfg, plan, cols=0, block=0):
         k, n = Kp.shape
         w, hp = (Kp[:, ro], H["o"]) if p == "o_proj" else ((Kp * s_qkv[:, None])[ro], Hq)
         del Kp
+        hi_mode = bool(cfg.get("hi"))
         if cfg["attn"] == "gptq":
-            q, _ = gptq_lean(w, hp, (k // 32) * (n // 32), DAMP["attn"], inv=None if p == "o_proj" else iq)
+            q, _ = gptq_lean(w, hp, (k // 32) * (n // 32), DAMP["attn"], inv=None if p == "o_proj" else iq, hi=hi_mode)
         else:
-            q = chunked(bfp4_mse, w)
+            q = chunked(bfp8_mat if hi_mode else bfp4_mse, w)
         del w
         o = torch.empty_like(q)
-        a = np.full((k // 32, n // 32), FMT_INDEX["bfp4"], np.int8)
+        a = np.full((k // 32, n // 32), FMT_INDEX["bfp8"] if hi_mode else FMT_INDEX["bfp4"], np.int8)
         if p == "o_proj":
             o[:, ro] = q
             put(p, o, a, n=ro)
@@ -429,8 +521,10 @@ def quantize_layer(L0, H, X, ro, li, cfg, plan, cols=0, block=0):
     H.pop("o")
     gc.collect()
 
-    s_gu = awq([kn(L0["gate_proj"]), kn(L0["up_proj"])], X["gu"], cols=cols)
-    s_d = awq([kn(L0["down_proj"])], X["d"], cols=cols)
+    hi_mode = bool(cfg.get("hi"))
+    mlp_awq_fmt = "bfp4" if hi_mode else "bfp2"
+    s_gu = awq([kn(L0["gate_proj"]), kn(L0["up_proj"])], X["gu"], fmt=mlp_awq_fmt, cols=cols)
+    s_d = awq([kn(L0["down_proj"])], X["d"], fmt=mlp_awq_fmt, cols=cols)
     Hd = H.pop("d")
     dd = (Hd if block else torch.diag(Hd)) / s_d ** 2
     Dw = L0["down_proj"]
@@ -464,7 +558,7 @@ def quantize_layer(L0, H, X, ro, li, cfg, plan, cols=0, block=0):
     Up = kn(L0["up_proj"][dorder][:, ro]) * s_gu[ro][:, None] / s_d[dorder][None]
     Hg = perm_cov(H.pop("gu"), s_gu, ro)
     gain = 1.0
-    if cfg["gain"]:
+    if cfg["gain"] and not hi_mode:
         xs = (X["gu"] / s_gu)[:, ro]
         y = xs @ Gp
         yq = torch.cat([xs @ qdq_bfp2_mse(Gp[:, c:c + 4096]) for c in range(0, Gp.shape[1], 4096)], 1)
@@ -474,7 +568,7 @@ def quantize_layer(L0, H, X, ro, li, cfg, plan, cols=0, block=0):
     ig = inv_h(Hg, DAMP["gate_proj"])
     for p in ("gate_proj", "up_proj"):
         W = Gp if p == "gate_proj" else Up
-        q, a = gptq_lean(W, Hg, plan[(li, p)], DAMP[p], cfg["obs"], inv=ig)
+        q, a = gptq_lean(W, Hg, plan[(li, p)], DAMP[p], cfg["obs"], inv=ig, hi=hi_mode)
         o = torch.empty_like(q)
         o[ro[:, None], dorder[None]] = q
         put(p, o, a, k=ro, n=dorder)
@@ -487,12 +581,12 @@ def quantize_layer(L0, H, X, ro, li, cfg, plan, cols=0, block=0):
     del ig, Hg
     gc.collect()
     Dp = kn(L0["down_proj"][ro][:, dorder]) * s_d[dorder][:, None]
-    q, a = gptq_lean(Dp, Hdp, plan[(li, "down_proj")], DAMP["down_proj"], cfg["obs"], banks=8, tile_order=False, block=block)
+    q, a = gptq_lean(Dp, Hdp, plan[(li, "down_proj")], DAMP["down_proj"], cfg["obs"], banks=8, tile_order=False, block=block, hi=hi_mode)
     del Dp, Hdp
     o = torch.empty_like(q)
     o[dorder[:, None], ro[None]] = q
     put("down_proj", o, a, k=dorder, n=ro)
-    balance_mlp_layout(lay, li)
+    (balance_mlp_layout_hi if hi_mode else balance_mlp_layout)(lay, li)
     return L, lay
 
 
@@ -588,8 +682,9 @@ def main():
         lw = np.interp(np.linspace(0, src_n - 1, conf.nl), np.arange(src_n), lw0)
         plan = plan_for(cfg, conf, args.target_bpw, lw)
     if args.plan_out:
-        np.savez_compressed(args.plan_out, **plan_layout(plan, conf))
-        per = plan_bytes(plan, conf)
+        hi_mode = bool(cfg.get("hi"))
+        np.savez_compressed(args.plan_out, **plan_layout(plan, conf, hi=hi_mode))
+        per = plan_bytes(plan, conf, hi=hi_mode)
         elems = sum(k * n for k, n in conf.dims.values())
         print(json.dumps({"body_bytes": sum(per), "bpw": sum(per) * 8 / (elems * conf.nl),
                           "layer_bpw": [round(b * 8 / elems, 4) for b in per]}))

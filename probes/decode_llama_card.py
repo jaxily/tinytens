@@ -140,7 +140,7 @@ class PackedSource:
         want = S.TILE_BYTES[S.bank_order(a)].sum(1)
         if any(p.size != w for p, w in zip(parts, want)):
             raise SystemExit(f"layer {li} {name}: packed bytes do not match the layout")
-        enc = (parts, a) if li == 0 and not self.args.no_verify else None
+        enc = (parts, a) if li == getattr(self.args, "verify_layer", 0) and not self.args.no_verify else None
         return parts, enc
 
     def norms(self, li):
@@ -226,8 +226,13 @@ def reference(x, enc):
 
 
 class LlamaDecoder:
-    def __init__(self, dev, cfg, src, args):
+    def __init__(self, dev, cfg, src, args, layer_start=0, layer_end=None, has_emb=True, has_head=True):
         self.dev, self.cfg, self.args = dev, cfg, args
+        self.layer_start = layer_start
+        self.layer_end = cfg.nl if layer_end is None else layer_end
+        self.n_local = self.layer_end - self.layer_start
+        self.has_emb = has_emb
+        self.has_head = has_head
         H, hd = cfg.H, cfg.hd
         nc = self.nc = 8 * args.cpb
         kw = dict(cpb=args.cpb, sbk=args.sbk, fp32=True)
@@ -242,23 +247,23 @@ class LlamaDecoder:
             first = first or g
             self.geo[name] = g
             x = torch.randn(K).to(torch.bfloat16)
-            self.st[name] = [None] * cfg.nl
+            self.st[name] = [None] * self.n_local
             t0 = time.time()
-            step = args.chunk if args.synthetic or args.packed else cfg.nl
-            for c0 in range(0, cfg.nl, step):
-                span = list(range(c0, min(c0 + step, cfg.nl)))
+            step = args.chunk if args.synthetic or args.packed else self.n_local
+            for c0 in range(self.layer_start, self.layer_end, step):
+                span = list(range(c0, min(c0 + step, self.layer_end)))
                 A = [fuse([src.assign(li, p) for p in projs], nc) for li in span]
                 ref = {}
 
                 def it():
                     for li in span:
                         parts, enc = src.packed(li, projs, nc)
-                        if enc is not None and li == 0:
+                        if enc is not None and li == self.layer_start:
                             ref[li] = reference(x.float(), enc)
                         yield parts
                 st = S.Stack(g, A, it())
                 for j, li in enumerate(span):
-                    self.st[name][li] = (st, j)
+                    self.st[name][li - self.layer_start] = (st, j)
                 for li, r in ref.items():
                     g.set_input(x)
                     chk = Fused(g)
@@ -275,28 +280,35 @@ class LlamaDecoder:
         self.body_bytes = S.dram_used(dev) - self.base
 
         emb, fnorm, head = src.tables()
-        self.emb = emb
+        self.emb = emb if has_emb else None
         self.head_chunk = args.head_chunk
         nch = -(-cfg.V // self.head_chunk)
-        gh = self.ghead = SharedGeometry(dev, H, self.head_chunk, share=first, **kw)
-        gh.ring = args.ring
-        a = np.full((H // 32, self.head_chunk // 32), FMT_INDEX[args.head_fmt], np.int8)
+        if has_head:
+            gh = self.ghead = SharedGeometry(dev, H, self.head_chunk, share=first, **kw)
+            gh.ring = args.ring
+            a = np.full((H // 32, self.head_chunk // 32), FMT_INDEX[args.head_fmt], np.int8)
 
-        def hit():
-            per = self.head_chunk // 8
-            for c in range(nch):
-                out = []
-                for b in range(8):
-                    s0 = c * self.head_chunk + b * per
-                    part = head[s0:s0 + per]
-                    w = torch.zeros(H, per)
-                    w[:, :part.shape[0]] = part.float().T
-                    out += S.pack_matrix(w, a[:, b * per // 32:(b + 1) * per // 32], banks=1)
-                yield out
-        self.head = HeadStack(gh, a, hit())
+            def hit():
+                per = self.head_chunk // 8
+                for c in range(nch):
+                    out = []
+                    for b in range(8):
+                        s0 = c * self.head_chunk + b * per
+                        part = head[s0:s0 + per]
+                        w = torch.zeros(H, per)
+                        w[:, :part.shape[0]] = part.float().T
+                        out += S.pack_matrix(w, a[:, b * per // 32:(b + 1) * per // 32], banks=1)
+                    yield out
+            self.head = HeadStack(gh, a, hit())
+            self.head_bytes = S.dram_used(dev) - self.base - self.body_bytes
+        else:
+            gh = self.ghead = None
+            self.head = None
+            self.head_bytes = 0
         del head
+        if not has_emb:
+            del emb
         gc.collect()
-        self.head_bytes = S.dram_used(dev) - self.base - self.body_bytes
 
         def zeros(shape, mc, lay=ttnn.TILE_LAYOUT, dt=ttnn.bfloat16):
             return ttnn.from_torch(torch.zeros(shape), dtype=dt, layout=lay, device=dev, memory_config=mc)
@@ -307,9 +319,12 @@ class LlamaDecoder:
         self.fn = FlatNorm(g0, cfg.eps, True, ttnn.MathFidelity.HiFi4)
         self.fh = [self.fn.vec(), self.fn.vec()]
         self.fd = self.fn.vec()
-        nw = [w for li in range(cfg.nl) for w in src.norms(li)] + [fnorm]
+        nw = [w for li in range(self.layer_start, self.layer_end) for w in src.norms(li)] + ([fnorm] if has_head else [])
         gs = self.fn.dram_gammas(nw)
-        self.g_in, self.g_post, self.g_f = gs[0:-1:2], gs[1:-1:2], gs[-1]
+        if has_head:
+            self.g_in, self.g_post, self.g_f = gs[0:-1:2], gs[1:-1:2], gs[-1]
+        else:
+            self.g_in, self.g_post, self.g_f = gs[0::2], gs[1::2], None
 
         HS = ttnn.TensorMemoryLayout.HEIGHT_SHARDED
         self.hc, self.vc = ttnn.CoreCoord(0, 0), ttnn.CoreCoord(1, 0)
@@ -333,7 +348,7 @@ class LlamaDecoder:
         L = args.max_len
         kdt = ttnn.bfloat8_b if args.kv_bfp8 else ttnn.bfloat16
         self.kv = [(zeros((1, cfg.nkv, L, hd), ttnn.DRAM_MEMORY_CONFIG, dt=kdt),
-                    zeros((1, cfg.nkv, L, hd), ttnn.DRAM_MEMORY_CONFIG, dt=kdt)) for _ in range(cfg.nl)]
+                    zeros((1, cfg.nkv, L, hd), ttnn.DRAM_MEMORY_CONFIG, dt=kdt)) for _ in range(self.n_local)]
         self.kv_bytes = S.dram_used(dev) - self.base - self.body_bytes - self.head_bytes
         self.pos_t = ttnn.from_torch(torch.zeros(1, dtype=torch.int32), dtype=ttnn.int32, layout=ttnn.ROW_MAJOR_LAYOUT, device=dev)
         self.pos_h = [ttnn.from_torch(torch.tensor([i], dtype=torch.int32), dtype=ttnn.int32, layout=ttnn.ROW_MAJOR_LAYOUT) for i in range(L)]
@@ -376,11 +391,16 @@ class LlamaDecoder:
         self.f_gu = Fused(self.geo["gu"], None, [[(0, cores[c], 0, nb, 0), (nb, cores[c], 0, nb, 1)] for c in range(nc)])
         self.f_dn = Fused(self.geo["down"], [[(j * nb, cores[j], 0, nb, 0) for j in range(nc)] for _ in cores], scatter(1))
         per_h = self.head_chunk // nc
-        lmc = shard_cfg(cores, [1, per_h * nch])
-        self.logits_t = zeros((1, per_h * nch * nc), lmc, lay=ttnn.ROW_MAJOR_LAYOUT)
-        self.f_head = [Fused(gh, None, [[(0, cores[c], i * per_h * 2, per_h * 2, 0)] for c in range(nc)]) for i in range(nch)]
-
-        self.s_logits, self.s_h = Staging(self.logits_t), Staging(self.fh[0])
+        if has_head:
+            lmc = shard_cfg(cores, [1, per_h * nch])
+            self.logits_t = zeros((1, per_h * nch * nc), lmc, lay=ttnn.ROW_MAJOR_LAYOUT)
+            self.f_head = [Fused(gh, None, [[(0, cores[c], i * per_h * 2, per_h * 2, 0)] for c in range(nc)]) for i in range(nch)]
+            self.s_logits = Staging(self.logits_t)
+            self.s_h1 = self.s_fd = None
+        else:
+            self.logits_t = self.f_head = self.s_logits = None
+            self.s_h1, self.s_fd = Staging(self.fh[1]), Staging(self.fd)
+        self.s_h = Staging(self.fh[0])
         self.s_cos, self.s_sin = Staging(self.cos_t), Staging(self.sin_t)
         self.r_idx = torch.from_numpy(np.concatenate([hloc(i, self.hc)[1] // 2 + np.arange(16) for i in range(hd // 16)]))
         c, s = cfg.rope(L)
@@ -434,9 +454,10 @@ class LlamaDecoder:
             f(*self.head[i], self.logits_t)
 
     def full(self):
-        for li in range(self.cfg.nl):
+        for li in range(self.n_local):
             self.layer(li)
-        self.lm_head()
+        if self.has_head:
+            self.lm_head()
 
     def whole_step(self):
         self.stepper.prep()
@@ -452,14 +473,30 @@ class LlamaDecoder:
         self.s_h.send(); self.s_cos.send(); self.s_sin.send()
         ttnn.copy_host_to_device_tensor(self.pos_h[p], self.pos_t)
 
+    def load_hidden(self, h_vec):
+        p = self.pos
+        self.s_h.v.copy_(h_vec)
+        self.s_cos.v[self.r_idx] = self.cos[p]
+        self.s_sin.v[self.r_idx] = self.sin[p]
+        self.s_h.send(); self.s_cos.send(); self.s_sin.send()
+        ttnn.copy_host_to_device_tensor(self.pos_h[p], self.pos_t)
+
     def read(self):
         v = self.s_logits.recv().view(self.nc, self.head.n, -1)
         return v.transpose(0, 1).reshape(-1)[:self.cfg.V].float()
 
-    def forward(self, tok, want_logits=True):
-        self.load(tok)
-        ttnn.execute_trace(self.dev, self.t_full, cq_id=0, blocking=not want_logits)
+    def read_hidden(self):
+        return (self.s_h1.recv().float() + self.s_fd.recv().float()).to(torch.bfloat16)
+
+    def forward(self, tok_or_h, want_logits=True):
+        if self.has_emb:
+            self.load(tok_or_h)
+        else:
+            self.load_hidden(tok_or_h)
+        ttnn.execute_trace(self.dev, self.t_full, cq_id=0, blocking=self.has_head and not want_logits)
         self.pos += 1
+        if not self.has_head:
+            return self.read_hidden()
         return self.read() if want_logits else None
 
     def breakdown(self):
