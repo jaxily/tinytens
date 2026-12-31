@@ -25,3 +25,28 @@ think_medium was chosen for the full run: same pilot accuracy, fewer tokens and 
     nohup setsid python -u watchdog_qwen38.py --mode think_medium --tokens 8192 --max-len 12288 --out-dir full_think_medium > watchdog.log 2>&1 < /dev/null &
 
 Create PAUSE in the output directory to pause at the next question boundary.
+
+## Full results (think_medium)
+
+Completed on **Card 0** from Dec 30, 2026, 10:47 AM PT to Dec 31, 2026, 8:50 AM PT. Greedy decoding, up to 8,192 new tokens, 12,288-token context.
+
+| Metric | Result |
+| --- | ---: |
+| Score | 147/198 = 74.2% |
+| 95% Wilson CI | 67.7–79.8% |
+| Mean decode throughput | 9.25 tok/s |
+| Total time | 22.05 hours |
+| Truncated answers | 28/198 (14.1%) |
+| Unparsed answers | 28/198 (14.1%) |
+
+Throughput is total decode steps divided by total decode time. Total time is the watchdog's wall-clock time for the run. Truncated and unparsed answers remain in the denominator.
+
+| GPQA Diamond comparison | Accuracy | Local Qwen3.8-27B relative to this score |
+| --- | ---: | ---: |
+| Local Qwen3.8-27B (5.5 bpw) | 74.2% | — |
+| [Local Llama-3.3-70B r5_cal](../../results/r5_cal/RESULTS.md) | 30.3% (60/198) | 2.45× |
+| [Local DeepSeek-R1-Distill-Llama-70B](../../results/ds70_r1/RESULTS.md) | 22.7% (45/198) | 3.27× |
+| Llama-3.3-70B BF16 (Meta) | 50.5% | 1.47× |
+| GPT-6.2 Sol (OpenAI system card) | 96.0% | 0.77× (22.7% lower) |
+
+Published reference scores use their authors' evaluation settings.
