@@ -1,0 +1,30 @@
+{
+  "stack": "xylolabs_tensix_runner_bfp4_packed",
+  "n": 40,
+  "planned": 40,
+  "complete": true,
+  "wikitext_ppl": {
+    "n_tokens": 128,
+    "scored_positions": 127,
+    "mean_nll": 1.974704,
+    "ppl": 7.2045,
+    "vs_our_card_7_263_pct": -0.81,
+    "vs_bf16_7_046_pct": 2.25,
+    "elapsed_s": 4.93,
+    "avail_ram_mib": 17135
+  },
+  "fast_correct": 31,
+  "fast_accuracy": 0.775,
+  "fast_truncated": 8,
+  "baseline_correct": 33,
+  "baseline_accuracy": 0.825,
+  "baseline_truncated": 6,
+  "delta_pp": -5.0,
+  "prediction_agreement_n": 35,
+  "prediction_agreement_pct": 87.5,
+  "correctness_agreement_pct": 90.0,
+  "mean_decode_tok_s": 26.88,
+  "speedup_vs_9_25": 2.91,
+  "peak_host_rss_gib": 20.5,
+  "updated_at": "2026-12-31T12:41:40-08:00"
+}

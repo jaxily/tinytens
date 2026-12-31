@@ -44,3 +44,24 @@ Scripts ready on `tens` under `~/tinytens/out/gpqa-eval/qwen38/fast_stack/`:
 1. **Streaming-load fix for Lottolabs on 30 GiB RAM** (or add ~24–32 GB swap on NVMe/backup for one-time tensor-cache build, after which cached loads use minimal host RAM), **or** run **Xylolabs `tensix-runner`** (layer-by-layer streaming, low host RAM, 21.3 tok/s).
 2. Run speed benchmark + WikiText PPL + 40-question greedy GPQA quality gate.
 3. If quality gate passes (within ~3 pp on subset40 and ~3% PPL), run Arms A, B, and C.
+
+## Xylolabs tensix-runner Results (Dec 31, 2026, Card 0)
+
+Run B (DeepSeek 16K, `ds16k_1card`) on Card 1 was restored after the earlier RAM spike and kept running throughout; it was at 55/198 at 12:45 PM PT. Every Card 0 job ran under the 10 GiB MemAvailable guard.
+
+| Check | Xylolabs bfp4-packed | Reference | Relative change |
+|---|---|---|---|
+| Decode tg128, depth 0 | 26.40 tok/s | 9.25 tok/s (our decoder) | 2.85x faster (+185%) |
+| Decode tg128, depth 4096 | 25.56 tok/s | 9.25 tok/s | 2.76x faster (+176%) |
+| Prefill pp512 | 1,061.62 tok/s | | |
+| WikiText-2 128-token PPL | 7.2045 | 7.263 (our card) / 7.046 (BF16) | 0.81% better than our card; 2.25% worse than BF16 (passes the 3% PPL gate) |
+| GPQA Diamond subset40, greedy 8K think_medium | 31/40 = 77.5%, 8 truncated | 33/40 = 82.5%, 6 truncated | -5.0 points (-6.1% relative) |
+| Mean decode on the gate | 26.88 tok/s | 9.25 tok/s | 2.91x faster (+191%) |
+
+Question-by-question prediction agreement with the baseline was 35/40 (87.5%). Of the 5 disagreements, 3 were Xylolabs answers that hit the 8K limit where the baseline finished (recFaL6j8UMhutXrc, recDytVnNYZe2HuUU, recWxGU8Q4YReJ1tb), 1 was a Xylolabs answer that finished where the baseline truncated (recVEXvhYxAhELVqB, Xylolabs correct), and 1 was a different completed answer (recGFNRVl1qBZGwyU, Xylolabs wrong).
+
+**Verdict: FAIL.** The gate allows at most about 3 points below 33/40, and Xylolabs came in 5.0 points below. Voting arms A and B were therefore **not** launched on Xylolabs.
+
+Note on host memory: the gate summary reports `peak_host_rss_gib` = 20.5. This is `ru_maxrss`, the peak resident set of the process, which counts file-backed pages such as the memory-mapped 19 GB bfp4-packed export. During the gate, MemAvailable stayed around 16.9-17.4 GiB, so the resident file pages were reclaimable cache and did not put pressure on Run B's 6 GiB floor.
+
+Artifacts: `experiments/fast_stack/xylolabs/gate/`.
