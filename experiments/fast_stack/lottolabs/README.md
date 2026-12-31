@@ -99,3 +99,10 @@ Findings:
 Run 3 (1:36 PM PT) served: Application startup complete at 1:46 PM PT. Engine RSS stayed at or below 2.3 GiB through the LM head, the draft head, KV allocation and the draft checkpoint, and host MemAvailable stayed at or above 18.3 GiB. The 10 GiB guard and the 12 GiB container limit were unchanged.
 
 Speed (B=1, 256 tokens, median of 3): greedy 14.31 tok/s (1.55x vs 9.25, +54.7%), temp 0.6 / top_p 0.95 14.67 tok/s (1.59x vs 9.25, +58.6%). Batch B=4 aggregate was 57.65 tok/s. The WikiText PPL request returned HTTP 400 (echo+logprobs not supported by this server), so there is no PPL number.
+
+## Bench and quality gate status (Dec 31, 2026, 1:53 PM PT)
+
+- Lottolabs ctx5-s27v9 is still serving on Card 0 (container up since 1:36 PM PT, streaming hook, 10 GiB guard via start_lottolabs_stream_card0.sh).
+- Speed bench (bench_lottolabs.py, B=1, 256 tokens, median of 3): greedy 14.31 tok/s = 1.55x vs 9.25 (+54.7%); temp 0.6 / top_p 0.95 14.67 tok/s = 1.59x vs 9.25 (+58.6%).
+- WikiText PPL: not measurable through this server. Every echo+logprobs and prompt_logprobs request returns HTTP 400 "Not yet supporting prompt_logprobs on tt". No PPL comparison vs 7.263 is available for Lottolabs.
+- 40-question greedy quality gate launched detached at 1:49 PM PT (PID 1065636, run_gpqa_openai.py --mode quality_gate, subset40, resumable, yield at ds16k 190/198). A watcher (PID 1065637) stops the container to free Card 0 when Run B reaches 190/198. ETA about 2.5-3 h (about 3,650 output tokens per question on the Xylolabs gate, at about 15 tok/s), roughly 4:30 PM PT.
