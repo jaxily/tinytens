@@ -1,0 +1,68 @@
+{
+  "benchmark": "gpqa_diamond",
+  "model": "ds70_r1",
+  "n": 198,
+  "planned": 198,
+  "correct": 45,
+  "accuracy": 0.22727272727272727,
+  "wilson95": [
+    0.1744171935172888,
+    0.29050938484270117
+  ],
+  "complete": true,
+  "truncated": 128,
+  "truncated_correct": 0,
+  "unparsed": 128,
+  "context_reduced": 0,
+  "categories": {
+    "Biology": {
+      "correct": 14,
+      "n": 19,
+      "wilson95": [
+        0.5120844910218489,
+        0.8819358765321748
+      ]
+    },
+    "Chemistry": {
+      "correct": 8,
+      "n": 93,
+      "wilson95": [
+        0.04423306687520164,
+        0.16065292991085864
+      ]
+    },
+    "Physics": {
+      "correct": 23,
+      "n": 86,
+      "wilson95": [
+        0.18532084622257786,
+        0.36945040832893017
+      ]
+    }
+  },
+  "predicted_distribution": {
+    "B": 17,
+    "unparsed": 128,
+    "D": 16,
+    "C": 19,
+    "A": 18
+  },
+  "seconds": 59990.12597835908,
+  "output_tokens": 674925,
+  "decode_tokens_per_second": 11.95150822461839,
+  "identity": {
+    "recipe": "r5_cal",
+    "packed": "weights/ds70_real",
+    "tokens": 4096,
+    "max_len": 6912,
+    "items_sha256": "d6af7440b6d58267d71efa10c25dec898cfa7c44da06cb65b493115b1e453259",
+    "decoding": "greedy"
+  },
+  "shuffle_seed": 20261230,
+  "references": {
+    "GPT-6.2 Sol (OpenAI system card)": 96.0,
+    "GPT-6.2 Sol (Epoch AI)": 96.2,
+    "Llama-3.3-70B BF16 (Meta)": 50.5,
+    "DeepSeek-R1-Distill-Llama-70B (DeepSeek paper)": 65.2
+  }
+}
