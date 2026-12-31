@@ -1,0 +1,2 @@
+[tinytens-stage] 21:11:57 pid=32 Qwen36Model.__init__: enter | rss=1358 MiB hwm=1358 MiB | MemAvailable=19471 MiB Cached=15581 MiB AnonPages=2386 MiB Hugetlb=8192 MiB | {'reconstructed': 0, 'cache_hits_skipped_host': 0, 'cache_miss_writes': 0}
+[tinytens-stage] 21:16:02 pid=32 lm_head repack: enter | rss=1829 MiB hwm=3950 MiB | MemAvailable=18388 MiB Cached=13639 MiB AnonPages=2846 MiB Hugetlb=8192 MiB | {'reconstructed': 609, 'cache_hits_skipped_host': 337, 'cache_miss_writes': 0, 'fadvise_dontneed': 609}

@@ -1,0 +1,117 @@
+{
+  "model": "Qwen/Qwen3.8-27B",
+  "timestamp": "2026-12-31T13:47:19-0800",
+  "single_greedy_256": [
+    {
+      "prompt_tokens": 23,
+      "completion_tokens": 256,
+      "ttft_s": 0.1936,
+      "total_s": 18.0173,
+      "decode_s": 17.8237,
+      "decode_tok_s": 14.31,
+      "e2e_tok_s": 14.21,
+      "prefill_tok_s": 118.8,
+      "text_preview": "\n\nQuantum tunneling is a phenomenon where particles can pass through potential barriers that they classically shouldn't "
+    },
+    {
+      "prompt_tokens": 23,
+      "completion_tokens": 256,
+      "ttft_s": 0.1917,
+      "total_s": 18.0026,
+      "decode_s": 17.8108,
+      "decode_tok_s": 14.32,
+      "e2e_tok_s": 14.22,
+      "prefill_tok_s": 120.0,
+      "text_preview": "\n\nQuantum tunneling is a phenomenon where particles can pass through potential barriers that they classically shouldn't "
+    },
+    {
+      "prompt_tokens": 23,
+      "completion_tokens": 256,
+      "ttft_s": 0.1926,
+      "total_s": 18.0288,
+      "decode_s": 17.8362,
+      "decode_tok_s": 14.3,
+      "e2e_tok_s": 14.2,
+      "prefill_tok_s": 119.4,
+      "text_preview": "\n\nQuantum tunneling is a phenomenon where particles can pass through potential barriers that they classically shouldn't "
+    }
+  ],
+  "single_temp06_256": [
+    {
+      "prompt_tokens": 23,
+      "completion_tokens": 256,
+      "ttft_s": 0.2132,
+      "total_s": 18.128,
+      "decode_s": 17.9148,
+      "decode_tok_s": 14.23,
+      "e2e_tok_s": 14.12,
+      "prefill_tok_s": 107.9,
+      "text_preview": "\n\nQuantum tunneling is a phenomenon where particles can pass through potential barriers that they classically shouldn't "
+    },
+    {
+      "prompt_tokens": 23,
+      "completion_tokens": 256,
+      "ttft_s": 0.2045,
+      "total_s": 17.5827,
+      "decode_s": 17.3782,
+      "decode_tok_s": 14.67,
+      "e2e_tok_s": 14.56,
+      "prefill_tok_s": 112.5,
+      "text_preview": "\n\nQuantum tunneling is a phenomenon where a particle can pass through a potential barrier that it classically shouldn't "
+    },
+    {
+      "prompt_tokens": 23,
+      "completion_tokens": 256,
+      "ttft_s": 0.2046,
+      "total_s": 17.1767,
+      "decode_s": 16.9722,
+      "decode_tok_s": 15.02,
+      "e2e_tok_s": 14.9,
+      "prefill_tok_s": 112.4,
+      "text_preview": "\n\nQuantum tunneling is a phenomenon where particles can pass through potential barriers that they classically should not"
+    }
+  ],
+  "prefill_2k": [
+    {
+      "prompt_tokens": 2085,
+      "completion_tokens": 32,
+      "ttft_s": 1.592,
+      "total_s": 3.6984,
+      "decode_s": 2.1064,
+      "decode_tok_s": 14.72,
+      "e2e_tok_s": 8.65,
+      "prefill_tok_s": 1309.6,
+      "text_preview": "vice examination , but failed . He then spent several years in the Shandong area , and in 744 he met Li Bai , who was th"
+    },
+    {
+      "prompt_tokens": 2085,
+      "completion_tokens": 32,
+      "ttft_s": 0.2458,
+      "total_s": 2.3505,
+      "decode_s": 2.1047,
+      "decode_tok_s": 14.73,
+      "e2e_tok_s": 13.61,
+      "prefill_tok_s": 8481.9,
+      "text_preview": "vice examination , but failed . He then spent several years in the Shandong area , and in 744 he met Li Bai , who was th"
+    }
+  ],
+  "batches": {
+    "1": {
+      "b": 1,
+      "wall_s": 8.155,
+      "total_completion_tokens": 114,
+      "aggregate_tok_s": 13.98,
+      "per_stream_tok_s": 13.98
+    },
+    "4": {
+      "b": 4,
+      "wall_s": 8.881,
+      "total_completion_tokens": 512,
+      "aggregate_tok_s": 57.65,
+      "per_stream_tok_s": 14.41
+    }
+  },
+  "wikitext_ppl": {
+    "error": "HTTP Error 400: Bad Request"
+  }
+}

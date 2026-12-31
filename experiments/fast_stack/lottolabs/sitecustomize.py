@@ -118,6 +118,7 @@ def _install_lazy_native_loader():
                 raise ValueError(f"Restored tensor shape/dtype mismatch: {name}")
             if entry["storage"] == "safetensors-lossless" and nc.tensor_hash(value) != entry["tensor_sha256"]:
                 raise ValueError(f"Restored lossless tensor differs from exported values: {name}")
+            _drop_page_cache(path)
             return value
 
     def load_native_checkpoint(root, verify_hashes=True, allow_unverified=False):
@@ -326,7 +327,13 @@ def _install_cache_aware_as_tensor():
                     except RuntimeError as e:
                         logger.warning(f"[tinytens] cache load failed for {path}: {e}; rebuilding from checkpoint")
             _STATS["cache_miss_writes"] += 1
+            lazy = tensor
             tensor = tensor._materialize()
+            result = orig(tensor, dtype, *args, **kwargs)
+            lazy._real = None
+            del tensor
+            gc.collect()
+            return result
         return orig(tensor, dtype, *args, **kwargs)
 
     ttnn.as_tensor = as_tensor
@@ -414,3 +421,509 @@ if _os.environ.get("TINYTENS_STREAM_LOAD", "1") != "0":
         return mod
 
     _builtins.__import__ = _import
+
+
+# ---------------------------------------------------------------------------
+# TinyTens stage instrumentation + post-layer spike fixes (2026-12-31)
+# ---------------------------------------------------------------------------
+import time as _time
+
+_MEMLOG_DIR = os.environ.get("TINYTENS_MEMLOG_DIR", "/tinytens_mem")
+
+
+def _meminfo_mib(key):
+    try:
+        with open("/proc/meminfo") as f:
+            for line in f:
+                if line.startswith(key):
+                    return int(line.split()[1]) // 1024
+    except OSError:
+        pass
+    return -1
+
+
+def _stage(name):
+    msg = (f"[tinytens-stage] {_time.strftime('%H:%M:%S')} pid={os.getpid()} {name} | rss={_rss_mib()} MiB "
+           f"hwm={_hwm_mib()} MiB | MemAvailable={_meminfo_mib('MemAvailable:')} MiB "
+           f"Cached={_meminfo_mib('Cached:')} MiB AnonPages={_meminfo_mib('AnonPages:')} MiB "
+           f"Hugetlb={_meminfo_mib('Hugetlb:')} MiB | {_STATS}")
+    print(msg, file=_sys.stderr, flush=True)
+    try:
+        with open(os.path.join(_MEMLOG_DIR, "stages.log"), "a") as f:
+            f.write(msg + "\n")
+    except OSError:
+        pass
+
+
+def _drop_page_cache(path):
+    try:
+        fd = os.open(str(path), os.O_RDONLY)
+        try:
+            os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+        finally:
+            os.close(fd)
+        _STATS["fadvise_dontneed"] = _STATS.get("fadvise_dontneed", 0) + 1
+    except Exception:
+        pass
+
+
+def _start_mem_sampler(interval=0.25):
+    if getattr(_start_mem_sampler, "on", False):
+        return
+    _start_mem_sampler.on = True
+
+    def run():
+        last = None
+        n = 0
+        while True:
+            try:
+                avail = _meminfo_mib("MemAvailable:")
+                n += 1
+                if last is None or abs(avail - last) >= 256 or n % 20 == 0:
+                    line = (f"{_time.strftime('%H:%M:%S')} pid={os.getpid()} rss={_rss_mib()} "
+                            f"avail={avail} cached={_meminfo_mib('Cached:')} anon={_meminfo_mib('AnonPages:')} "
+                            f"huge={_meminfo_mib('Hugetlb:')}")
+                    with open(os.path.join(_MEMLOG_DIR, "mem_samples.log"), "a") as f:
+                        f.write(line + "\n")
+                    last = avail
+            except Exception:
+                pass
+            _time.sleep(interval)
+
+    t = _threading.Thread(target=run, daemon=True, name="tinytens-mem-sampler")
+    t.start()
+
+
+def _lm_head_direct(lazy):
+    """Restore the packed-LM-head input [dim, vocab] straight from the native bfp8 tensorbin.
+
+    The generic path restores output.weight as [vocab, dim] (ttnn.to_torch then .T.contiguous),
+    and the model transposes it back with .T.contiguous, so three ~2.4 GiB bf16 buffers coexist.
+    The native tensor is already stored [dim, vocab]; convert once and drop the ttnn host copy.
+    Falls back to the generic materialization if the layout is not the expected one.
+    """
+    import torch
+    import ttnn
+    import native_checkpoint as nc
+
+    owner, name = lazy._owner, lazy._name
+    ops = [op[0] for op in lazy._ops]
+    entry = owner._tensors[name]
+    if (name != "output.weight" or entry.get("storage") != "ttnn-tile" or ops != ["T", "contiguous"]
+            or lazy._real is not None):
+        _stage("lm_head direct: unexpected lazy recipe " + repr((name, ops)) + "; generic materialize")
+        return lazy._materialize()
+    path = nc.local_file(owner._root, entry["file"])
+    tensor = ttnn.load_tensor(str(path))
+    _stage("lm_head direct: native tensorbin loaded")
+    v = ttnn.to_torch(tensor)
+    del tensor
+    gc.collect()
+    _stage("lm_head direct: to_torch done")
+    if v.dtype != torch.bfloat16:
+        v = v.to(torch.bfloat16)
+    if list(v.shape) != list(entry["native_shape"]) or list(v.shape) != list(reversed(entry["shape"])):
+        raise ValueError("lm_head direct: unexpected native shape " + str(tuple(v.shape)))
+    v = v.contiguous()
+    _drop_page_cache(path)
+    _STATS["reconstructed"] += 1
+    gc.collect()
+    _stage("lm_head direct: [dim, vocab] bf16 ready")
+    return v
+
+
+def _packed_lm_head_from_tensorbin(lazy, chunk=4096):
+    """Build the packed LM head [dim, vocab] bf16 directly from the native bfp8 tensorbin.
+
+    Decodes bfp8 tiles in small chunks (numpy) and scatters each tile straight to its packed
+    position, so only one 2.4 GiB bf16 output buffer is allocated. Bit-exact with
+    ttnn.to_torch + _repack_lm_head_for_worker_banks (verified offline by sha256).
+    """
+    import sys
+    import numpy as np
+    import torch
+    import native_checkpoint as nc
+
+    sys.path.insert(0, "/tinytens_hook")
+    from bfp8_decode import decode_bfp8_tiles_rowmajor, load_tiles
+
+    owner = lazy._owner
+    entry = owner._tensors["output.weight"]
+    if entry.get("storage") != "ttnn-tile" or entry.get("native_dtype") != "bfloat8_b":
+        raise ValueError("packed lm_head direct: unexpected storage " + repr(entry.get("storage")))
+    path = nc.local_file(owner._root, entry["file"])
+    tiles, hdr = load_tiles(str(path))
+    K, N = 5120, 248320
+    k_tiles, n_tiles = K // 32, N // 32
+    if tiles.shape[0] != k_tiles * n_tiles:
+        raise ValueError("packed lm_head direct: unexpected tile count " + str(tiles.shape[0]))
+    workers, full_cols, last_cols, banks, group_k_tiles = 110, 71, 21, 8, 4
+    pages_per_worker_per_bank = (k_tiles // banks) * full_cols
+    t2s = torch.empty(k_tiles * n_tiles, dtype=torch.int64)
+    for worker in range(workers):
+        valid_cols = last_cols if worker == workers - 1 else full_cols
+        for group in range(k_tiles // group_k_tiles):
+            bank = (worker + group) % banks
+            bank_page = worker * pages_per_worker_per_bank + (group // banks) * group_k_tiles * valid_cols
+            for h in range(group_k_tiles):
+                target_bank_page = bank_page + h * valid_cols
+                target_pages = bank + banks * torch.arange(target_bank_page, target_bank_page + valid_cols)
+                source_page = (group * group_k_tiles + h) * n_tiles + worker * full_cols
+                t2s[target_pages] = torch.arange(source_page, source_page + valid_cols)
+    t2s = t2s.numpy()
+    s2t = np.empty_like(t2s)
+    s2t[t2s] = np.arange(t2s.shape[0])
+    out = torch.empty(K, N, dtype=torch.bfloat16)
+    outv = out.view(torch.int16).numpy()
+    ar = np.arange(32)
+    total = tiles.shape[0]
+    for start in range(0, total, chunk):
+        end = min(total, start + chunk)
+        dec = decode_bfp8_tiles_rowmajor(np.asarray(tiles[start:end]))
+        bf = torch.from_numpy(dec).to(torch.bfloat16).view(torch.int16).numpy()
+        dst = s2t[start:end]
+        d_kt, d_nt = dst // n_tiles, dst % n_tiles
+        rows = d_kt[:, None] * 32 + ar[None, :]
+        cols = d_nt[:, None] * 32 + ar[None, :]
+        outv[rows[:, :, None], cols[:, None, :]] = bf
+    del tiles
+    _drop_page_cache(path)
+    _STATS["reconstructed"] += 1
+    return out
+
+
+def _draft_head_subset_from_tensorbin(owner, main, tail_start):
+    """DFlash draft head weight [dim, main + (vocab - tail_start)] bf16 built from the bfp8 tensorbin.
+
+    Equivalent to torch.cat([output.weight[:main], output.weight[tail_start:]], dim=0).T.contiguous()
+    without restoring the full [vocab, dim] output.weight on the host.
+    """
+    import sys
+    import numpy as np
+    import torch
+    import native_checkpoint as nc
+
+    sys.path.insert(0, "/tinytens_hook")
+    from bfp8_decode import decode_bfp8_tiles_rowmajor, load_tiles
+
+    entry = owner._tensors["output.weight"]
+    path = nc.local_file(owner._root, entry["file"])
+    tiles, hdr = load_tiles(str(path))
+    K, N = 5120, 248320
+    k_tiles, n_tiles = K // 32, N // 32
+    if tiles.shape[0] != k_tiles * n_tiles or main % 32 or tail_start % 32:
+        raise ValueError("draft head direct: unexpected layout")
+    cols = list(range(0, main // 32)) + list(range(tail_start // 32, n_tiles))
+    out = torch.empty(K, len(cols) * 32, dtype=torch.bfloat16)
+    outv = out.view(torch.int16).numpy()
+    for j, nt in enumerate(cols):
+        idx = np.arange(k_tiles) * n_tiles + nt
+        dec = decode_bfp8_tiles_rowmajor(np.asarray(tiles[idx]))  # [k_tiles, 32, 32]
+        bf = torch.from_numpy(dec).to(torch.bfloat16).view(torch.int16).numpy()
+        col = bf.transpose(0, 2, 1).reshape(K, 32)
+        outv[:, j * 32:(j + 1) * 32] = col
+    del tiles
+    _drop_page_cache(path)
+    return out
+
+
+def _lm_head_cache_exists():
+    for dp, _, fs in os.walk("/cache"):
+        for f in fs:
+            if f.startswith("output.weight") and "lmhead_packed" in f and f.endswith(".tensorbin"):
+                return os.path.join(dp, f)
+    return None
+
+
+def _repack_lm_head_chunked(weight, chunk=2048):
+    """Memory-lean equivalent of model._repack_lm_head_for_worker_banks.
+
+    The original builds source_tiles (full permute copy), packed_tiles = source_tiles[index]
+    (second full copy) and a final permute copy: about 3 extra 2.4 GiB host buffers.
+    This gathers tiles straight from the [K, N] weight into the output in small chunks.
+    """
+    import torch
+
+    k_tiles = weight.shape[0] // 32
+    n_tiles = weight.shape[1] // 32
+    if k_tiles not in (128, 160) or n_tiles != 7760:
+        raise ValueError(f"packed LM-head reader requires K=128/160, N=7760 tiles, got {k_tiles}x{n_tiles}")
+    workers, full_cols, last_cols, banks, group_k_tiles = 110, 71, 21, 8, 4
+    pages_per_worker_per_bank = (k_tiles // banks) * full_cols
+    target_to_source = torch.empty(k_tiles * n_tiles, dtype=torch.int64)
+    for worker in range(workers):
+        valid_cols = last_cols if worker == workers - 1 else full_cols
+        for group in range(k_tiles // group_k_tiles):
+            bank = (worker + group) % banks
+            bank_page = worker * pages_per_worker_per_bank + (group // banks) * group_k_tiles * valid_cols
+            for h in range(group_k_tiles):
+                target_bank_page = bank_page + h * valid_cols
+                target_pages = bank + banks * torch.arange(target_bank_page, target_bank_page + valid_cols)
+                source_page = (group * group_k_tiles + h) * n_tiles + worker * full_cols
+                target_to_source[target_pages] = torch.arange(source_page, source_page + valid_cols)
+    w = weight.contiguous()
+    out = torch.empty_like(w)
+    total = k_tiles * n_tiles
+    ar = torch.arange(32)
+    for start in range(0, total, chunk):
+        end = min(total, start + chunk)
+        p = torch.arange(start, end)
+        src = target_to_source[p]
+        s_kt = src // n_tiles
+        s_nt = src % n_tiles
+        rows = s_kt[:, None] * 32 + ar[None, :]
+        cols = s_nt[:, None] * 32 + ar[None, :]
+        tiles = w[rows[:, :, None], cols[:, None, :]]
+        d_kt = p // n_tiles
+        d_nt = p % n_tiles
+        orows = d_kt[:, None] * 32 + ar[None, :]
+        ocols = d_nt[:, None] * 32 + ar[None, :]
+        out[orows[:, :, None], ocols[:, None, :]] = tiles
+        del tiles
+    del target_to_source
+    return out
+
+
+class _LazyDraftState:
+    """DFlash draft checkpoint read one tensor at a time (instead of load_file of 3.85 GB)."""
+
+    def __init__(self, path):
+        self._path = str(path)
+        self._f = None
+        self._keys = set()
+
+    def _open(self):
+        if self._f is None:
+            from safetensors import safe_open
+            self._f = safe_open(self._path, framework="pt", device="cpu")
+            self._keys = set(self._f.keys())
+        return self._f
+
+    def __getitem__(self, key):
+        f = self._open()
+        v = f.get_tensor(key)
+        _STATS["draft_streamed"] = _STATS.get("draft_streamed", 0) + 1
+        return v
+
+    def __contains__(self, key):
+        self._open()
+        return key in self._keys
+
+    def keys(self):
+        self._open()
+        return self._keys
+
+    def get(self, key, default=None):
+        return self[key] if key in self else default
+
+
+def _draft_head_streaming(model, state_dict, tensor_cache_path, orig):
+    import os
+    import torch
+    import ttnn
+
+    main = int(os.environ.get("QWEN36_DFLASH_DRAFT_VOCAB", "65536"))
+    if not main:
+        return None
+    owner = state_dict if hasattr(state_dict, "_tensors") else None
+    if owner is None:
+        _stage("dflash draft head: state dict not lazy; original path")
+        return orig(model, state_dict, tensor_cache_path)
+    tail = model._DFLASH_TAIL_START
+    vocab = int(owner._tensors["output.weight"]["shape"][0])
+    if main % 32 or not 0 < main < tail or vocab % 32 or vocab <= tail:
+        raise ValueError("QWEN36_DFLASH_DRAFT_VOCAB must be a tile multiple below the special-token tail")
+    precision = os.environ.get("QWEN36_DFLASH_DRAFT_HEAD_DTYPE", "bfp8")
+    dtype = {"bfp4": ttnn.bfloat4_b, "bfp8": ttnn.bfloat8_b}[precision]
+    cache = (tensor_cache_path / ("dflash.draft_head." + str(main) + "." + precision)) if tensor_cache_path else None
+    subset = None
+    cached_path = None
+    if cache is not None:
+        cand = str(cache) + "_dtype_" + dtype.name + "_layout_" + ttnn.TILE_LAYOUT.name + ".tensorbin"
+        if os.path.isfile(cand):
+            cached_path = cand
+    if cached_path is None:
+        subset = _draft_head_subset_from_tensorbin(owner, main, tail)
+        _stage("dflash draft head: subset built from tensorbin " + str(tuple(subset.shape)))
+    else:
+        subset = torch.empty(0)
+        _stage("dflash draft head: cache exists, skipping host build")
+    weight = ttnn.as_tensor(
+        subset, dtype=dtype, layout=ttnn.TILE_LAYOUT, device=model.mesh_device,
+        memory_config=ttnn.DRAM_MEMORY_CONFIG, cache_file_name=cache,
+    )
+    del subset
+    gc.collect()
+    from models.demos.blackhole.qwen36.tt import tp_common as tpc
+
+    width = main + (vocab - tail)
+    program_config = tpc.create_matmul_1d_decode_progcfg(1, model.args.dim, width, num_cores=110, grid_w=11)
+    program_config.in0_block_w = 2
+    model.dflash_draft_head = (weight, program_config, (main, tail))
+    return None
+
+
+def _install_stage_hooks():
+    model_name = "models.demos.blackhole.qwen36.tt.model"
+    mm = _sys.modules.get(model_name)
+    if mm is not None and hasattr(mm, "_repack_lm_head_for_worker_banks") and not getattr(mm, "_tinytens_stage", False):
+        orig_repack = mm._repack_lm_head_for_worker_banks
+
+        def repack(weight):
+            _stage("lm_head repack: enter")
+            cached = _lm_head_cache_exists()
+            if cached and isinstance(weight, LazyTensor):
+                _stage("lm_head repack: skipped, packed cache exists (" + os.path.basename(cached) + ")")
+                return weight
+            if isinstance(weight, LazyTensor) and weight._name == "output.weight":
+                out = _packed_lm_head_from_tensorbin(weight)
+                gc.collect()
+                _stage("lm_head repack: packed directly from bfp8 tensorbin (chunked decode)")
+                return out
+            if isinstance(weight, LazyTensor):
+                weight = _lm_head_direct(weight)
+            _stage("lm_head repack: weight materialized")
+            out = _repack_lm_head_chunked(weight)
+            del weight
+            gc.collect()
+            _stage("lm_head repack: chunked repack done")
+            return out
+
+        mm._repack_lm_head_for_worker_banks = repack
+        mm._tinytens_stage = True
+        mm._tinytens_orig_repack = orig_repack
+        logger.info("[tinytens] chunked/cache-aware LM-head repack installed")
+
+    if mm is not None and hasattr(mm, "Qwen36Model") and not getattr(mm.Qwen36Model, "_tinytens_stage", False):
+        cls = mm.Qwen36Model
+        o_init = cls.__init__
+
+        def __init__(self, *a, **k):
+            _stage("Qwen36Model.__init__: enter")
+            o_init(self, *a, **k)
+            gc.collect()
+            _stage("Qwen36Model.__init__: done (layers, final norm, lm_head, dflash draft head)")
+
+        cls.__init__ = __init__
+        if hasattr(cls, "_init_dflash_draft_head"):
+            o_dh = cls._init_dflash_draft_head
+
+            def _init_dflash_draft_head(self, state_dict, tensor_cache_path, *a, **k):
+                _stage("dflash draft head: enter")
+                r = _draft_head_streaming(self, state_dict, tensor_cache_path, o_dh)
+                gc.collect()
+                _stage("dflash draft head: done")
+                return r
+
+            def _unused_draft_head(self, *a, **k):
+                r = o_dh(self, *a, **k)
+                gc.collect()
+                _stage("dflash draft head: done")
+                return r
+
+            cls._init_dflash_draft_head = _init_dflash_draft_head
+        if hasattr(cls, "allocate_kv_caches"):
+            o_kv = cls.allocate_kv_caches
+
+            def allocate_kv_caches(self, *a, **k):
+                _stage("allocate_kv_caches: enter")
+                r = o_kv(self, *a, **k)
+                _stage("allocate_kv_caches: done")
+                return r
+
+            cls.allocate_kv_caches = allocate_kv_caches
+        cls._tinytens_stage = True
+        logger.info("[tinytens] stage hooks on Qwen36Model installed")
+
+    rn = _sys.modules.get("models.tt_transformers.tt.rms_norm")
+    if rn is not None and hasattr(rn, "RMSNorm") and not getattr(rn.RMSNorm, "_tinytens_stage", False):
+        o = rn.RMSNorm.__init__
+
+        def _rn_init(self, *a, **k):
+            key = k.get("weight_key", a[3] if len(a) > 3 else None)
+            r = o(self, *a, **k)
+            if key == "norm":
+                _stage("final RMSNorm built")
+            return r
+
+        rn.RMSNorm.__init__ = _rn_init
+        rn.RMSNorm._tinytens_stage = True
+
+    dm = _sys.modules.get("models.demos.blackhole.qwen36.tt.dflash")
+    if dm is not None and hasattr(dm, "load_dflash_checkpoint") and not getattr(dm, "_tinytens_stage", False):
+
+        def load_dflash_checkpoint(directory):
+            import hashlib
+            import json
+            from pathlib import Path
+
+            _stage("dflash draft checkpoint: enter")
+            directory = Path(directory)
+            path = directory / "model.safetensors"
+            before = path.stat()
+            if before.st_size != dm.DRAFT_BYTES:
+                raise ValueError("DFlash checkpoint size differs from the pinned checkpoint")
+            hasher = hashlib.sha256()
+            with path.open("rb") as stream:
+                for chunk in iter(lambda: stream.read(8 * 1024 * 1024), b""):
+                    hasher.update(chunk)
+            if hasher.hexdigest() != dm.DRAFT_SHA256:
+                raise ValueError("DFlash checkpoint SHA256 mismatch")
+            _drop_page_cache(path)
+            state = _LazyDraftState(path)
+            config = json.loads((directory / "config.json").read_text())
+            dm._validate_config(config)
+            _stage("dflash draft checkpoint: lazy state ready (hash verified, streamed per tensor)")
+            return state, config
+
+        dm.load_dflash_checkpoint = load_dflash_checkpoint
+        dm._tinytens_stage = True
+        logger.info("[tinytens] streaming DFlash draft checkpoint loader installed")
+
+    vm = _sys.modules.get("models.demos.blackhole.qwen36.tt.qwen36_vllm")
+    if vm is not None:
+        if dm is not None and getattr(dm, "_tinytens_stage", False):
+            cur = getattr(vm, "load_dflash_checkpoint", None)
+            if cur is not None and cur is not dm.load_dflash_checkpoint and getattr(cur, "__name__", "") == "load_dflash_checkpoint":
+                vm.load_dflash_checkpoint = dm.load_dflash_checkpoint
+        for cname in dir(vm):
+            c = getattr(vm, cname)
+            if not isinstance(c, type) or getattr(c, "_tinytens_stage", False):
+                continue
+            hooked = False
+            for meth in ("allocate_kv_cache", "_init_dflash_buffers", "dflash_warmup", "warmup_model_decode",
+                         "warmup_model_prefill", "capture_model", "_shared_warmup", "compile_or_warm_up_model"):
+                if meth in c.__dict__ and callable(c.__dict__[meth]):
+                    o = c.__dict__[meth]
+
+                    def mk(o, meth, cname):
+                        def w(self, *a, **k):
+                            _stage(f"{cname}.{meth}: enter")
+                            try:
+                                return o(self, *a, **k)
+                            finally:
+                                gc.collect()
+                                _stage(f"{cname}.{meth}: exit")
+                        return w
+
+                    setattr(c, meth, mk(o, meth, cname))
+                    hooked = True
+            if hooked:
+                c._tinytens_stage = True
+                logger.info(f"[tinytens] stage hooks on {cname} installed")
+
+
+if _os.environ.get("TINYTENS_STREAM_LOAD", "1") != "0":
+    _start_mem_sampler()
+    _stage_prev_import = _builtins.__import__
+
+    def _stage_import(name, globals=None, locals=None, fromlist=(), level=0):
+        mod = _stage_prev_import(name, globals, locals, fromlist, level)
+        try:
+            _install_stage_hooks()
+        except Exception as e:
+            print(f"[tinytens] stage install error: {e!r}", file=_sys.stderr, flush=True)
+        return mod
+
+    _builtins.__import__ = _stage_import
+

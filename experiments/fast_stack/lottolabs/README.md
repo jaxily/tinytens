@@ -83,3 +83,19 @@ not yet identified.
 Card 0 was released cleanly and is free. No reset was needed. Run B on Card 1 kept running (56/198 at
 13:01 PT), and its 6 GiB safety floor was never approached. Lottolabs did not reach serving, so there are
 no speed or quality-gate numbers yet.
+
+## Post-layer host-RAM spike: diagnosis and fix (Dec 31, 2026, 1:05-1:46 PM PT)
+
+Stage instrumentation was added to the sitecustomize hook. It logs RSS, VmHWM, MemAvailable, Cached, AnonPages and Hugetlb at the final norm, the LM head, the DFlash draft head, KV allocation, the DFlash draft checkpoint and warmup, and a sampler records memory every 0.25 s. Page cache from checkpoint reads is dropped with posix_fadvise(DONTNEED).
+
+Findings:
+- Run 1 (instrumented): the spike starts at "lm_head repack: enter". MemAvailable was 18,388 MiB there and the engine RSS went from 1,829 to 10,607 MiB within about 3 s.
+- Cause 1, LM head. output.weight is stored as a native bfp8 tensorbin with shape [5120, 248320]. The loader restores it as [248320, 5120] (to_torch gives fp32, then .T.contiguous()), and the model transposes it back with .T.contiguous(). The packed repack (QWEN36_LM_HEAD_PACKED=1) then makes three more full copies. An offline CPU measurement of the original repack alone peaked at 9,927 MiB VmHWM, against 5,089 MiB for a chunked tile-gather version that is bit-identical (same sha256).
+- Fix 1: a numpy bfp8 decoder (bfp8_decode.py, verified bit-exact against ttnn.to_torch on Card 0 with a small tensor) decodes the tensorbin in chunks of 4,096 tiles and scatters each tile straight to its packed position. Only one 2.4 GiB bf16 output is allocated. Offline peak was 4,265 MiB, and the output sha256 matches decode plus the original repack. On Card 0 this stage ended with MemAvailable at 16,482 MiB. The packed cache output.weight.bfp8.lmhead_packed_g4_k160...tensorbin was written, so later starts skip the host build entirely.
+- Cause 2, DFlash draft head. _init_dflash_draft_head slices state_dict["output.weight"], which restored the full 2.4 GiB head again while the packed LM-head host copy was still alive. RSS reached 11,540 MiB and MemAvailable fell to 9,990 MiB, so the guard stopped run 2.
+- Fix 2: the draft-head subset [5120, 65824] is decoded directly from the tensorbin, taking only the tile columns for vocab rows [0, 65536) and [248032, 248320).
+- The DFlash draft checkpoint (3.85 GB load_file) is now read one tensor at a time after the pinned SHA256 check.
+
+Run 3 (1:36 PM PT) served: Application startup complete at 1:46 PM PT. Engine RSS stayed at or below 2.3 GiB through the LM head, the draft head, KV allocation and the draft checkpoint, and host MemAvailable stayed at or above 18.3 GiB. The 10 GiB guard and the 12 GiB container limit were unchanged.
+
+Speed (B=1, 256 tokens, median of 3): greedy 14.31 tok/s (1.55x vs 9.25, +54.7%), temp 0.6 / top_p 0.95 14.67 tok/s (1.59x vs 9.25, +58.6%). Batch B=4 aggregate was 57.65 tok/s. The WikiText PPL request returned HTTP 400 (echo+logprobs not supported by this server), so there is no PPL number.
