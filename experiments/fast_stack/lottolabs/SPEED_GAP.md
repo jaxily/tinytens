@@ -109,3 +109,10 @@ The 40-question gate was started detached at 5:31 PM PT (gate_draftfix/, concurr
 - Mean speed **66.59 tok/s** (139,934 tokens in 2,101.5 s, about 35.0 min). That is **7.20×** our 9.25 tok/s baseline, **4.43×** the pre-fix gate's 15.04 tok/s, and 4.65× the broken bench's 14.31 tok/s. The pre-fix gate took 9,307.2 s (about 155 min).
 - Speculation counters during the gate (between the end of the bench and the start of voting): 111143 accepted of 200904 drafted tokens (**55.3%**), 3.87 accepted draft tokens per step over 28707 steps, mean acceptance length 4.87. Before the fix: 42 / 602,072 (0.007%).
 - Scores: gate_draftfix/ (scores only).
+
+## Voting relaunched (Dec 31, 2026, 6:08 PM PT)
+
+- run_voting_ab.sh relaunched detached at 6:08 PM PT: arm A, then arm B, with concurrency 4 and the RAM guard. Arm A resumed from its 3 saved questions (37 left). Those 3 were generated before the fix with the same seeded sampling.
+- The same yield_watch.sh is running detached and stops the Lottolabs server when DeepSeek Run B reaches 190/198 (85/198 at relaunch).
+- Early arm A throughput is about 127–135 tok/s aggregate, about 2× the roughly 61–65 tok/s before the fix.
+- Rough ETA: arm A around 7:30–8:30 PM PT, arm B around 9:00–10:30 PM PT.
