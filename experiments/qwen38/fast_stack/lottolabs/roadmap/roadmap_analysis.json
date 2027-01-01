@@ -1,0 +1,265 @@
+{
+ "n_questions": 198,
+ "tie_break": "majority of parsed letters; ties go to the earliest sample in the subset (same rule as xylolabs_voting.majority_vote)",
+ "reproduced_recorded_vote": 198,
+ "vote_at_k": {
+  "1": {
+   "subsets": [
+    [
+     0
+    ],
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     3
+    ]
+   ],
+   "correct_per_subset": [
+    147,
+    152,
+    153,
+    142
+   ],
+   "mean_correct": 148.5,
+   "mean_accuracy": 0.75,
+   "min_correct": 142,
+   "max_correct": 153,
+   "random_tiebreak_mean_correct": 148.5,
+   "tie_share": 0.0,
+   "mean_parallel_s_per_question": 141.4,
+   "mean_serial_s_per_question": 141.4,
+   "completion_tokens_total": 947888
+  },
+  "2": {
+   "subsets": [
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     3
+    ]
+   ],
+   "correct_per_subset": [
+    149,
+    150,
+    150,
+    154,
+    155,
+    156
+   ],
+   "mean_correct": 152.33,
+   "mean_accuracy": 0.7694,
+   "min_correct": 149,
+   "max_correct": 156,
+   "random_tiebreak_mean_correct": 152.0,
+   "tie_share": 0.1128,
+   "mean_parallel_s_per_question": 158.7,
+   "mean_serial_s_per_question": 282.7,
+   "completion_tokens_total": 1895776
+  },
+  "3": {
+   "subsets": [
+    [
+     0,
+     1,
+     2
+    ],
+    [
+     0,
+     1,
+     3
+    ],
+    [
+     0,
+     2,
+     3
+    ],
+    [
+     1,
+     2,
+     3
+    ]
+   ],
+   "correct_per_subset": [
+    153,
+    154,
+    152,
+    156
+   ],
+   "mean_correct": 153.75,
+   "mean_accuracy": 0.7765,
+   "min_correct": 152,
+   "max_correct": 156,
+   "random_tiebreak_mean_correct": 154.25,
+   "tie_share": 0.0379,
+   "mean_parallel_s_per_question": 167.4,
+   "mean_serial_s_per_question": 424.1,
+   "completion_tokens_total": 2843664
+  },
+  "4": {
+   "subsets": [
+    [
+     0,
+     1,
+     2,
+     3
+    ]
+   ],
+   "correct_per_subset": [
+    153
+   ],
+   "mean_correct": 153.0,
+   "mean_accuracy": 0.7727,
+   "min_correct": 153,
+   "max_correct": 153,
+   "random_tiebreak_mean_correct": 155.33,
+   "tie_share": 0.0606,
+   "mean_parallel_s_per_question": 172.8,
+   "mean_serial_s_per_question": 565.4,
+   "completion_tokens_total": 3791553
+  }
+ },
+ "oracle_any_of_4_correct": 170,
+ "per_stream_correct": [
+  147,
+  152,
+  153,
+  142
+ ],
+ "truncation": {
+  "streams": 792,
+  "truncated_streams": 66,
+  "truncated_share": 0.0833,
+  "truncated_streams_with_parsed_answer": 0,
+  "questions_by_truncated_samples": {
+   "0": 166,
+   "1": 15,
+   "2": 6,
+   "3": 5,
+   "4": 6
+  },
+  "questions_with_any_truncation": 32,
+  "vote_wrong": 45,
+  "vote_wrong_with_truncation": 19,
+  "vote_wrong_all_4_truncated": 6,
+  "vote_wrong_no_truncation": 26,
+  "vote_correct_with_truncation": 13,
+  "vote_accuracy_by_truncated_samples": {
+   "0": [
+    140,
+    166
+   ],
+   "1": [
+    10,
+    15
+   ],
+   "2": [
+    2,
+    6
+   ],
+   "3": [
+    1,
+    5
+   ],
+   "4": [
+    0,
+    6
+   ]
+  },
+  "truncated_streams_by_category": {
+   "Chemistry": 54,
+   "Physics": 6,
+   "Biology": 6
+  },
+  "token_share_in_truncated_streams": 0.2852,
+  "completion_tokens_percentiles": {
+   "p50": 2597,
+   "p75": 6238,
+   "p90": 14150,
+   "p95": 16384,
+   "max": 16384
+  },
+  "finished_sample_accuracy": 0.8182,
+  "ceiling_all_wrong_with_truncation_fixed_correct": 172,
+  "estimate_vote4_correct_if_truncated_samples_finished_like_average": 165.8,
+  "prompt_tokens_max": 2795,
+  "server_max_model_len": 32768,
+  "server_kv_cache_tokens": 131328,
+  "server_max_concurrency_at_32768": 4.01
+ },
+ "startup": {
+  "model_load_s": 250.3,
+  "kv_alloc_s": 26.1,
+  "dram_free_after_drafter_gb": 3.52,
+  "dram_free_after_captures_gb": 1.69,
+  "init_engine_s": 334.13,
+  "startup_complete_s": 640.9,
+  "kernel_compiler_invocations": 650,
+  "kernel_compile_window_s": 271.8,
+  "kernel_cache_location": "inside container (~/.cache/tt-metal-cache), not on a mounted volume; launcher does docker rm -f before each start"
+ },
+ "decode_by_concurrency": {
+  "1": {
+   "windows": 84,
+   "rounds_per_s": 12.68,
+   "round_ms": 78.9,
+   "draft_accepted_per_round": 3.58,
+   "tokens_per_round_incl_bonus": 4.58,
+   "derived_output_tok_s": 58.1,
+   "logged_generation_tok_s_median": 61.5,
+   "logged_windows": 268
+  },
+  "2": {
+   "windows": 74,
+   "rounds_per_s": 10.25,
+   "round_ms": 97.6,
+   "draft_accepted_per_round": 6.51,
+   "tokens_per_round_incl_bonus": 8.51,
+   "derived_output_tok_s": 87.2,
+   "logged_generation_tok_s_median": 91.6,
+   "logged_windows": 266
+  },
+  "3": {
+   "windows": 63,
+   "rounds_per_s": 9.5,
+   "round_ms": 105.2,
+   "draft_accepted_per_round": 8.23,
+   "tokens_per_round_incl_bonus": 11.23,
+   "derived_output_tok_s": 106.7,
+   "logged_generation_tok_s_median": 110.3,
+   "logged_windows": 265
+  },
+  "4": {
+   "windows": 457,
+   "rounds_per_s": 10.17,
+   "round_ms": 98.3,
+   "draft_accepted_per_round": 8.66,
+   "tokens_per_round_incl_bonus": 12.66,
+   "derived_output_tok_s": 128.7,
+   "logged_generation_tok_s_median": 125.4,
+   "logged_windows": 1459
+  }
+ }
+}
