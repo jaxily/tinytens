@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>UpTens — TensCUDA Monitor redesign mockup</title>
+<style>
+  :root {
+    --bg:#0b0f14; --panel:#131a23; --panel2:#18212c; --line:#243040; --text:#eef3f9; --muted:#93a3b8;
+    --green:#34d399; --green-bg:rgba(52,211,153,.14); --amber:#fbbf24; --amber-bg:rgba(251,191,36,.15);
+    --red:#f87171; --red-bg:rgba(248,113,113,.15); --blue:#60a5fa; --violet:#a78bfa; --orange:#fb923c;
+    --track:#22303f; --shadow:0 1px 0 rgba(255,255,255,.03) inset;
+  }
+  html[data-theme="light"] {
+    --bg:#f3f5f8; --panel:#ffffff; --panel2:#f6f8fb; --line:#dde3ea; --text:#111827; --muted:#5b6776;
+    --green:#0f9d6a; --green-bg:rgba(15,157,106,.12); --amber:#b7791f; --amber-bg:rgba(217,149,20,.16);
+    --red:#dc2626; --red-bg:rgba(220,38,38,.12); --blue:#2563eb; --violet:#7c3aed; --orange:#ea580c;
+    --track:#e5e9ef; --shadow:0 1px 2px rgba(16,24,40,.06);
+  }
+  * { box-sizing:border-box; }
+  html,body { margin:0; background:var(--bg); color:var(--text);
+    font-family:Inter,"Noto Sans",system-ui,sans-serif; font-feature-settings:"tnum" 1; }
+  .num { font-variant-numeric:tabular-nums; }
+
+  /* ---------- window chrome ---------- */
+  .win { width:1440px; margin:0 auto; }
+  .titlebar { height:46px; display:flex; align-items:center; gap:12px; padding:0 18px;
+    border-bottom:1px solid var(--line); background:var(--panel); }
+  .logo { width:24px; height:24px; border-radius:7px; background:linear-gradient(135deg,#7c3aed,#22d3ee); }
+  .titlebar h1 { font-size:16px; margin:0; font-weight:650; }
+  .titlebar .host { color:var(--muted); font-size:13px; }
+  .spacer { flex:1; }
+  .seg { display:flex; border:1px solid var(--line); border-radius:9px; overflow:hidden; font-size:13px; }
+  .seg span { padding:5px 11px; color:var(--muted); }
+  .seg span.on { background:var(--panel2); color:var(--text); font-weight:600; }
+  .pill { display:inline-flex; align-items:center; gap:7px; padding:5px 12px; border-radius:999px;
+    font-size:13.5px; font-weight:650; }
+  .pill .dot { width:9px; height:9px; border-radius:50%; background:currentColor; }
+  .ok { color:var(--green); background:var(--green-bg); }
+  .warn { color:var(--amber); background:var(--amber-bg); }
+  .bad { color:var(--red); background:var(--red-bg); }
+
+  .page { padding:16px 18px 18px; display:flex; flex-direction:column; gap:14px; }
+
+  /* ---------- hero ---------- */
+  .hero { display:grid; grid-template-columns:1.55fr 1fr 1fr 1.1fr; gap:14px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; box-shadow:var(--shadow); }
+  .hero .card { padding:14px 18px 12px; min-height:176px; display:flex; flex-direction:column; }
+  .k { font-size:12.5px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); font-weight:650; }
+  .big { font-size:64px; line-height:1; font-weight:750; letter-spacing:-.02em; margin-top:6px; }
+  .big small { font-size:24px; font-weight:600; color:var(--muted); margin-left:6px; letter-spacing:0; }
+  .rel { display:inline-flex; align-items:center; gap:6px; margin-top:10px; font-size:17px; font-weight:700;
+    color:var(--green); background:var(--green-bg); padding:4px 10px; border-radius:8px; align-self:flex-start; }
+  .sub { color:var(--muted); font-size:14px; margin-top:8px; }
+  .sub b { color:var(--text); font-weight:650; }
+  .heroSpark { margin-top:auto; }
+  .mid { font-size:46px; line-height:1; font-weight:750; margin-top:8px; letter-spacing:-.02em; }
+  .mid small { font-size:20px; color:var(--muted); font-weight:600; }
+  .slots { display:flex; gap:6px; margin-top:12px; }
+  .slots i { width:26px; height:10px; border-radius:3px; background:var(--track); display:block; }
+  .slots i.on { background:var(--violet); }
+
+  /* ---------- card panels ---------- */
+  .cards { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .cpanel { padding:14px 16px 14px; }
+  .chead { display:flex; align-items:center; gap:10px; }
+  .cid { font-size:20px; font-weight:750; }
+  .chip { font-size:12.5px; padding:3px 9px; border-radius:7px; border:1px solid var(--line); color:var(--muted); font-weight:600; }
+  .chip.ok { border-color:transparent; }
+  .chip.warn { border-color:transparent; }
+  .job { margin-top:10px; display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; }
+  .job .model { font-size:22px; font-weight:700; }
+  .job .what { font-size:15px; color:var(--muted); }
+  .prog { margin-top:10px; display:grid; grid-template-columns:auto 1fr auto; gap:14px; align-items:center; }
+  .prog .count { font-size:30px; font-weight:750; }
+  .prog .count small { font-size:17px; color:var(--muted); font-weight:600; }
+  .bar { position:relative; height:14px; border-radius:7px; background:var(--track); overflow:hidden; }
+  .bar i { position:absolute; left:0; top:0; bottom:0; border-radius:7px; background:linear-gradient(90deg,#7c3aed,#60a5fa); }
+  .bar.c1 i { background:linear-gradient(90deg,#0ea5e9,#34d399); }
+  .eta { text-align:right; font-size:14px; color:var(--muted); }
+  .eta b { display:block; color:var(--text); font-size:17px; }
+  .scores { display:flex; gap:10px; margin-top:10px; flex-wrap:wrap; }
+  .score { background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:7px 12px; font-size:14px; color:var(--muted); }
+  .score b { color:var(--text); font-size:19px; margin-right:4px; }
+  .score .up { color:var(--green); font-weight:700; margin-left:6px; }
+  .score .down { color:var(--amber); font-weight:700; margin-left:6px; }
+
+  .metrics { margin-top:12px; display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+  .m { background:var(--panel2); border:1px solid var(--line); border-radius:11px; padding:8px 10px 6px; position:relative; }
+  .m .k { font-size:11.5px; }
+  .m .v { font-size:26px; font-weight:750; margin-top:2px; line-height:1.1; }
+  .m .v small { font-size:14px; color:var(--muted); font-weight:600; margin-left:2px; }
+  .m .s { font-size:12.5px; margin-top:2px; font-weight:650; display:flex; align-items:center; gap:5px; }
+  .m .s::before { content:""; width:8px; height:8px; border-radius:50%; background:currentColor; }
+  .m .s.ok { background:none; } .m .s.warn { background:none; } .m .s.bad { background:none; }
+  .m svg { display:block; width:100%; height:34px; margin-top:4px; }
+  .extra { display:flex; gap:16px; margin-top:10px; font-size:13.5px; color:var(--muted); }
+  .extra b { color:var(--text); }
+
+  /* ---------- host + events ---------- */
+  .bottom { display:grid; grid-template-columns:1.25fr 1fr; gap:14px; }
+  .panel { padding:14px 16px; }
+  .panel h2 { margin:0 0 10px; font-size:15px; font-weight:700; display:flex; align-items:center; gap:10px; }
+  .panel h2 span { color:var(--muted); font-weight:500; font-size:13px; }
+  .hostgrid { display:grid; grid-template-columns:1fr 1fr; gap:12px 18px; }
+  .hrow .top { display:flex; justify-content:space-between; align-items:baseline; font-size:14px; }
+  .hrow .top b { font-size:20px; }
+  .hrow .top .st { font-size:12.5px; font-weight:650; margin-left:8px; }
+  .gauge { position:relative; height:12px; background:var(--track); border-radius:6px; margin-top:7px; }
+  .gauge i { position:absolute; left:0; top:0; bottom:0; border-radius:6px; }
+  .gauge .mark { position:absolute; top:-4px; bottom:-4px; width:2px; background:var(--red); }
+  .gauge .mark.amber { background:var(--amber); }
+  .ticks { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-top:4px; }
+  .legend { display:flex; gap:14px; font-size:12px; color:var(--muted); margin-top:10px; }
+  .legend i { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; vertical-align:-1px; }
+
+  table.ev { width:100%; border-collapse:collapse; font-size:13.5px; }
+  table.ev td { padding:5px 6px; border-top:1px solid var(--line); vertical-align:top; }
+  table.ev tr:first-child td { border-top:none; }
+  table.ev td.t { color:var(--muted); white-space:nowrap; width:78px; font-variant-numeric:tabular-nums; }
+  table.ev td.lv { width:18px; }
+  .lv i { display:inline-block; width:10px; height:10px; border-radius:50%; }
+  .foot { display:flex; gap:18px; color:var(--muted); font-size:12.5px; padding:0 4px; }
+
+  /* ---------- compact ---------- */
+  .compact { width:440px; }
+  .compact .titlebar { height:40px; }
+  .compact .page { padding:12px; gap:10px; }
+  .compact .hero { grid-template-columns:1fr 1fr; gap:10px; }
+  .compact .hero .card { min-height:0; padding:10px 12px; }
+  .compact .big { font-size:46px; }
+  .compact .mid { font-size:34px; }
+  .compact .rel { font-size:14px; margin-top:6px; }
+  .compact .sub { font-size:12.5px; margin-top:5px; }
+  .compact .cards { grid-template-columns:1fr; gap:10px; }
+  .compact .cpanel { padding:10px 12px; }
+  .compact .job .model { font-size:17px; }
+  .compact .prog .count { font-size:22px; }
+  .compact .metrics { grid-template-columns:repeat(4,1fr); gap:6px; margin-top:8px; }
+  .compact .m { padding:6px 7px 5px; }
+  .compact .m .v { font-size:19px; }
+  .compact .m svg, .compact .extra, .compact .heroSpark, .compact .scores .single { display:none; }
+  .compact .score { padding:4px 8px; font-size:12.5px; } .compact .score b { font-size:15px; }
+  .compact .bottom { grid-template-columns:1fr; gap:10px; }
+  .compact .hostgrid { grid-template-columns:1fr 1fr; gap:8px 14px; }
+  .compact .hrow .top b { font-size:16px; }
+  .compact table.ev tr:nth-child(n+4) { display:none; }
+  .compact .hide-compact { display:none; }
+
+  /* ---------- menu-bar popover ---------- */
+  .menuwrap { width:380px; padding:14px; }
+  .pop { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px 14px; box-shadow:0 12px 30px rgba(0,0,0,.35); }
+  .pop .row { display:flex; justify-content:space-between; align-items:center; padding:7px 0; border-top:1px solid var(--line); font-size:14px; }
+  .pop .row:first-of-type { border-top:none; }
+  .menubar { height:30px; background:var(--panel); border:1px solid var(--line); border-radius:8px; display:flex; align-items:center;
+    justify-content:flex-end; gap:14px; padding:0 12px; font-size:13.5px; font-weight:650; margin-bottom:8px; }
+  .menubar .tt { color:var(--green); }
+</style>
+</head>
+<body>
+
+<!-- ======================= FULL DASHBOARD ======================= -->
+<div class="win full">
+  <div class="titlebar">
+    <div class="logo"></div>
+    <h1>UpTens</h1>
+    <span class="host">TensCUDA Monitor · tens · 2× Blackhole p150a · FW 19.15.0.0 · KMD 2.11.0</span>
+    <div class="spacer"></div>
+    <span class="pill warn"><span class="dot"></span>1 notice · Card 1 on PCIe Gen4 x1</span>
+    <div class="seg"><span class="on" data-t="dark">Dark</span><span data-t="light">Light</span><span>Auto</span></div>
+    <div class="seg"><span class="on">Full</span><span>Compact</span></div>
+  </div>
+
+  <div class="page">
+    <!-- hero -->
+    <div class="hero">
+      <div class="card">
+        <div class="k">Decode speed · all cards</div>
+        <div class="big num">140.2<small>tok/s</small></div>
+        <div class="rel">▲ 15.2× vs 9.25 tok/s baseline</div>
+        <div class="sub">Card 0 <b>130 tok/s</b> (4 in flight) · Card 1 <b>10.2 tok/s</b> · Card 0 single-user <b>66 tok/s = 7.2×</b></div>
+        <svg class="heroSpark" viewBox="0 0 520 54" preserveAspectRatio="none" height="54">
+          <line x1="34" y1="4" x2="520" y2="4" stroke="var(--line)"/><line x1="34" y1="26" x2="520" y2="26" stroke="var(--line)"/><line x1="34" y1="48" x2="520" y2="48" stroke="var(--line)"/>
+          <text x="0" y="9" fill="var(--muted)" font-size="10">160</text><text x="6" y="30" fill="var(--muted)" font-size="10">80</text><text x="12" y="51" fill="var(--muted)" font-size="10">0</text>
+          <path d="M34,20 L60,17 L86,22 L112,15 L138,19 L164,14 L190,18 L216,21 L242,16 L268,13 L294,18 L320,15 L346,19 L372,14 L398,17 L424,12 L450,16 L476,15 L502,14 L520,15 L520,48 L34,48 Z" fill="var(--violet)" opacity=".18"/>
+          <polyline points="34,20 60,17 86,22 112,15 138,19 164,14 190,18 216,21 242,16 268,13 294,18 320,15 346,19 372,14 398,17 424,12 450,16 476,15 502,14 520,15" fill="none" stroke="var(--violet)" stroke-width="2.2"/>
+          <line x1="34" y1="45.5" x2="520" y2="45.5" stroke="var(--muted)" stroke-dasharray="4 4" stroke-width="1.2"/>
+        </svg>
+      </div>
+      <div class="card">
+        <div class="k">In flight</div>
+        <div class="mid num">5<small> requests</small></div>
+        <div class="slots"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on" style="background:var(--blue)"></i><i></i><i></i><i></i></div>
+        <div class="sub">Card 0: <b>4</b> running · 0 waiting<br>Card 1: <b>1</b> running</div>
+        <div class="sub">Card 0 KV cache <b>35%</b></div>
+      </div>
+      <div class="card">
+        <div class="k">Draft acceptance · Card 0</div>
+        <div class="mid num">55<small>%</small></div>
+        <div class="rel">▲ was ~0% before draft-head fix</div>
+        <div class="sub">Speculative decoding (DFlash) is paying off. Below ~10% would mean the draft head is broken again.</div>
+      </div>
+      <div class="card">
+        <div class="k">Host RAM headroom</div>
+        <div class="mid num">16.6<small> GiB free</small></div>
+        <div class="rel">6.6 GiB above the 10 GiB guard</div>
+        <div class="gauge" style="margin-top:14px">
+          <i style="width:46%; background:var(--green)"></i>
+          <div class="mark" style="left:67%"></div>
+        </div>
+        <div class="ticks"><span>0</span><span>14.0 used / 30.5 GiB</span><span>30.5 GiB · red = guard</span></div>
+      </div>
+    </div>
+
+    <!-- cards -->
+    <div class="cards">
+      <div class="card cpanel">
+        <div class="chead">
+          <span class="cid">Card 0</span><span class="chip">p150a</span>
+          <span class="chip ok">PCIe Gen5 x16</span>
+          <div class="spacer"></div>
+          <span class="pill ok"><span class="dot"></span>Running</span>
+        </div>
+        <div class="job"><span class="model">Qwen3.8-27B · Lottolabs</span><span class="what">GPQA Diamond · majority vote of 4 · :8000</span></div>
+        <div class="prog">
+          <div class="count num">71<small> / 198</small></div>
+          <div class="bar"><i style="width:35.9%"></i></div>
+          <div class="eta">ETA<b>~7:55 AM</b>5.7 h left</div>
+        </div>
+        <div class="scores">
+          <div class="score">Vote@4 <b>59/71 · 83.1%</b><span class="up">+5.4% vs its single answers</span></div>
+          <div class="score single">Single <b>56/71 · 78.9%</b></div>
+        </div>
+        <div class="metrics">
+          <div class="m"><div class="k">Temp</div><div class="v num">71.6<small>°C</small></div><div class="s ok">Normal · limit 85</div>
+            <svg viewBox="0 0 150 34" preserveAspectRatio="none"><line x1="0" y1="33" x2="150" y2="33" stroke="var(--line)"/><line x1="0" y1="4" x2="150" y2="4" stroke="var(--red)" stroke-dasharray="3 3" opacity=".7"/>
+            <polyline points="0,22 15,21 30,20 45,22 60,19 75,20 90,18 105,19 120,18 135,19 150,18" fill="none" stroke="var(--orange)" stroke-width="2"/></svg></div>
+          <div class="m"><div class="k">Power</div><div class="v num">51<small>W</small></div><div class="s ok">Normal</div>
+            <svg viewBox="0 0 150 34" preserveAspectRatio="none"><line x1="0" y1="33" x2="150" y2="33" stroke="var(--line)"/>
+            <polyline points="0,20 15,14 30,22 45,12 60,18 75,15 90,21 105,13 120,17 135,14 150,16" fill="none" stroke="var(--orange)" stroke-width="2"/></svg></div>
+          <div class="m"><div class="k">AI clock</div><div class="v num">1350<small>MHz</small></div><div class="s ok">Full clock · no throttle</div>
+            <svg viewBox="0 0 150 34" preserveAspectRatio="none"><line x1="0" y1="33" x2="150" y2="33" stroke="var(--line)"/>
+            <polyline points="0,6 15,6 30,6 45,6 60,6 75,6 90,6 105,6 120,6 135,6 150,6" fill="none" stroke="var(--blue)" stroke-width="2"/></svg></div>
+          <div class="m"><div class="k">Fan</div><div class="v num">2,086<small>RPM</small></div><div class="s ok">Normal</div>
+            <svg viewBox="0 0 150 34" preserveAspectRatio="none"><line x1="0" y1="33" x2="150" y2="33" stroke="var(--line)"/>
+            <polyline points="0,18 15,18 30,17 45,18 60,17 75,17 90,16 105,17 120,16 135,17 150,16" fill="none" stroke="var(--blue)" stroke-width="2"/></svg></div>
+        </div>
+        <div class="extra"><span>Decode <b>130 tok/s</b> aggregate</span><span>Draft accept <b>55%</b></span><span>Server <b>:8000 healthy</b></span><span>CQ sleep <b>on</b></span></div>
+      </div>
+
+      <div class="card cpanel">
+        <div class="chead">
+          <span class="cid">Card 1</span><span class="chip">p150a</span>
+          <span class="chip warn">PCIe Gen4 x1 · narrow link</span>
+          <div class="spacer"></div>
+          <span class="pill ok"><span class="dot"></span>Running</span>
+        </div>
+        <div class="job"><span class="model">DeepSeek-R1-70B · 16K</span><span class="what">GPQA Diamond · single answer · 1 card · 3.3 bpw</span></div>
+        <div class="prog">
+          <div class="count num">111<small> / 198</small></div>
+          <div class="bar c1"><i style="width:56.1%"></i></div>
+          <div class="eta">ETA<b>~12:30 PM</b>~6 q/h</div>
+        </div>
+        <div class="scores">
+          <div class="score">Score <b>52/111 · 46.8%</b><span class="up">2.1× the old 4K run (22.7%)</span></div>
+          <div class="score single">Cut off <b>0</b></div>
+        </div>
+        <div class="metrics">
+          <div class="m"><div class="k">Temp</div><div class="v num">56.0<small>°C</small></div><div class="s ok">Normal · limit 85</div>
+            <svg viewBox="0 0 150 34" preserveAspectRatio="none"><line x1="0" y1="33" x2="150" y2="33" stroke="var(--line)"/><line x1="0" y1="4" x2="150" y2="4" stroke="var(--red)" stroke-dasharray="3 3" opacity=".7"/>
+            <polyline points="0,26 15,25 30,26 45,25 60,25 75,24 90,25 105,25 120,24 135,25 150,25" fill="none" stroke="var(--orange)" stroke-width="2"/></svg></div>
+          <div class="m"><div class="k">Power</div><div class="v num">59<small>W</small></div><div class="s ok">Normal</div>
+            <svg viewBox="0 0 150 34" preserveAspectRatio="none"><line x1="0" y1="33" x2="150" y2="33" stroke="var(--line)"/>
+            <polyline points="0,17 15,15 30,18 45,16 60,14 75,17 90,15 105,16 120,14 135,16 150,15" fill="none" stroke="var(--orange)" stroke-width="2"/></svg></div>
+          <div class="m"><div class="k">AI clock</div><div class="v num">1350<small>MHz</small></div><div class="s ok">Full clock · no throttle</div>
+            <svg viewBox="0 0 150 34" preserveAspectRatio="none"><line x1="0" y1="33" x2="150" y2="33" stroke="var(--line)"/>
+            <polyline points="0,6 15,6 30,6 45,6 60,6 75,6 90,6 105,6 120,6 135,6 150,6" fill="none" stroke="var(--blue)" stroke-width="2"/></svg></div>
+          <div class="m"><div class="k">Fan</div><div class="v num">3,287<small>RPM</small></div><div class="s ok">Normal</div>
+            <svg viewBox="0 0 150 34" preserveAspectRatio="none"><line x1="0" y1="33" x2="150" y2="33" stroke="var(--line)"/>
+            <polyline points="0,12 15,12 30,13 45,12 60,12 75,11 90,12 105,12 120,12 135,11 150,12" fill="none" stroke="var(--blue)" stroke-width="2"/></svg></div>
+        </div>
+        <div class="extra"><span>Decode <b>10.2 tok/s</b></span><span>DRAM <b>30.7 GiB</b> weights + KV</span><span>Link <b>x1</b>: fine while decoding, slow on loads</span></div>
+      </div>
+    </div>
+
+    <!-- host + events -->
+    <div class="bottom">
+      <div class="card panel">
+        <h2>Host health <span>thresholds shown on each gauge</span></h2>
+        <div class="hostgrid">
+          <div class="hrow">
+            <div class="top"><span>CPU package (Ryzen)</span><span><b class="num">66 °C</b><span class="st ok" style="background:none">Normal</span></span></div>
+            <div class="gauge"><i style="width:66%; background:var(--green)"></i><div class="mark amber" style="left:90%"></div><div class="mark" style="left:95%"></div></div>
+            <div class="ticks"><span>0</span><span>90 amber</span><span>95 °C = Ryzen boost target, normal under load</span></div>
+          </div>
+          <div class="hrow">
+            <div class="top"><span>Motherboard</span><span><b class="num">41 °C</b><span class="st ok" style="background:none">Normal</span></span></div>
+            <div class="gauge"><i style="width:41%; background:var(--green)"></i><div class="mark amber" style="left:70%"></div><div class="mark" style="left:85%"></div></div>
+            <div class="ticks"><span>0</span><span>70 amber</span><span>85 red</span></div>
+          </div>
+          <div class="hrow">
+            <div class="top"><span>Host RAM used</span><span><b class="num">14.0 / 30.5 GiB</b><span class="st ok" style="background:none">16.6 GiB free</span></span></div>
+            <div class="gauge"><i style="width:46%; background:var(--green)"></i><div class="mark amber" style="left:61%"></div><div class="mark" style="left:67%"></div></div>
+            <div class="ticks"><span>0</span><span>amber: &lt;12 GiB free</span><span>red line: guard trips at 10 GiB free</span></div>
+          </div>
+          <div class="hrow">
+            <div class="top"><span>Lottolabs engine CPU</span><span><b class="num">19%</b><span class="st ok" style="background:none">CQ sleep on</span></span></div>
+            <div class="gauge"><i style="width:19%; background:var(--green)"></i><div class="mark amber" style="left:60%"></div><div class="mark" style="left:90%"></div></div>
+            <div class="ticks"><span>0</span><span>was 100% before CQ sleep fix</span><span>100%</span></div>
+          </div>
+        </div>
+        <div class="legend"><span><i style="background:var(--green)"></i>OK</span><span><i style="background:var(--amber)"></i>Watch</span><span><i style="background:var(--red)"></i>Act</span><span>Status uses color plus a word, so it reads from across the room.</span></div>
+      </div>
+
+      <div class="card panel">
+        <h2>Events <span>newest first</span></h2>
+        <table class="ev">
+          <tr><td class="t">01:43</td><td class="lv"><i style="background:var(--green)"></i></td><td>Card 0 · vote@4 reached 71/198 · 59 correct (83.1%)</td></tr>
+          <tr><td class="t">22:32</td><td class="lv"><i style="background:var(--blue)"></i></td><td>Card 0 · GPQA Diamond vote@4 all-198 started</td></tr>
+          <tr><td class="t">22:31</td><td class="lv"><i style="background:var(--green)"></i></td><td>Card 0 · launch check passed: CQ sleep, streamed loader, draft-head fix</td></tr>
+          <tr><td class="t">22:05</td><td class="lv"><i style="background:var(--green)"></i></td><td>Card 0 · quality gate 32/40, all 40 answers identical with CQ sleep</td></tr>
+          <tr><td class="t">21:32</td><td class="lv"><i style="background:var(--blue)"></i></td><td>Card 0 · voting arm B finished 33/40 (82.5%)</td></tr>
+          <tr><td class="t">19:45</td><td class="lv"><i style="background:var(--green)"></i></td><td>Card 0 · voting arm A finished 35/40 (87.5%), new best</td></tr>
+          <tr><td class="t">16:58</td><td class="lv"><i style="background:var(--amber)"></i></td><td>Card 0 · RAM guard tripped during a diagnostic; server stopped, guard held</td></tr>
+          <tr><td class="t">10:44</td><td class="lv"><i style="background:var(--blue)"></i></td><td>Card 1 · DeepSeek 16K resumed</td></tr>
+        </table>
+      </div>
+    </div>
+    <div class="foot"><span>Refresh: telemetry 1 s · servers 3 s · jobs 10 s</span><span>Baseline: original TinyTens stack, 9.25 tok/s single-user</span><span>Design mockup · values from Jan 1 overnight scenario</span></div>
+  </div>
+</div>
+
+<!-- ======================= COMPACT ======================= -->
+<div class="compact" id="compact" style="display:none">
+  <div class="titlebar">
+    <div class="logo"></div><h1>UpTens</h1>
+    <div class="spacer"></div>
+    <span class="pill warn"><span class="dot"></span>1 notice</span>
+  </div>
+  <div class="page">
+    <div class="hero">
+      <div class="card"><div class="k">Decode · all cards</div><div class="big num">140.2<small>tok/s</small></div><div class="rel">▲ 15.2× vs 9.25</div><div class="sub">Card 0 <b>130</b> · Card 1 <b>10.2</b></div></div>
+      <div class="card"><div class="k">In flight · draft</div><div class="mid num">5<small> req</small></div><div class="sub">Draft accept <b>55%</b></div><div class="sub">RAM free <b>16.6 GiB</b> · guard 10</div></div>
+    </div>
+    <div class="cards">
+      <div class="card cpanel">
+        <div class="chead"><span class="cid">Card 0</span><span class="chip ok">Gen5 x16</span><div class="spacer"></div><span class="pill ok"><span class="dot"></span>Running</span></div>
+        <div class="job"><span class="model">Qwen3.8-27B Lottolabs</span><span class="what">vote@4</span></div>
+        <div class="prog"><div class="count num">71<small>/198</small></div><div class="bar"><i style="width:35.9%"></i></div><div class="eta">ETA<b>~7:55 AM</b></div></div>
+        <div class="scores"><div class="score">Vote@4 <b>59/71 · 83.1%</b></div></div>
+        <div class="metrics">
+          <div class="m"><div class="k">Temp</div><div class="v">71.6°</div><div class="s ok">OK</div></div>
+          <div class="m"><div class="k">Power</div><div class="v">51 W</div><div class="s ok">OK</div></div>
+          <div class="m"><div class="k">Clock</div><div class="v">1350</div><div class="s ok">Full</div></div>
+          <div class="m"><div class="k">Fan</div><div class="v">2086</div><div class="s ok">OK</div></div>
+        </div>
+      </div>
+      <div class="card cpanel">
+        <div class="chead"><span class="cid">Card 1</span><span class="chip warn">Gen4 x1</span><div class="spacer"></div><span class="pill ok"><span class="dot"></span>Running</span></div>
+        <div class="job"><span class="model">DeepSeek-R1-70B 16K</span><span class="what">single</span></div>
+        <div class="prog"><div class="count num">111<small>/198</small></div><div class="bar c1"><i style="width:56.1%"></i></div><div class="eta">ETA<b>~12:30 PM</b></div></div>
+        <div class="scores"><div class="score">Score <b>52/111 · 46.8%</b></div></div>
+        <div class="metrics">
+          <div class="m"><div class="k">Temp</div><div class="v">56.0°</div><div class="s ok">OK</div></div>
+          <div class="m"><div class="k">Power</div><div class="v">59 W</div><div class="s ok">OK</div></div>
+          <div class="m"><div class="k">Clock</div><div class="v">1350</div><div class="s ok">Full</div></div>
+          <div class="m"><div class="k">Fan</div><div class="v">3287</div><div class="s ok">OK</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="bottom">
+      <div class="card panel">
+        <h2>Host</h2>
+        <div class="hostgrid">
+          <div class="hrow"><div class="top"><span>CPU</span><span><b>66 °C</b></span></div><div class="gauge"><i style="width:66%;background:var(--green)"></i><div class="mark" style="left:95%"></div></div></div>
+          <div class="hrow"><div class="top"><span>RAM</span><span><b>14.0/30.5 GiB</b></span></div><div class="gauge"><i style="width:46%;background:var(--green)"></i><div class="mark" style="left:67%"></div></div></div>
+        </div>
+      </div>
+      <div class="card panel">
+        <h2>Events</h2>
+        <table class="ev">
+          <tr><td class="t">01:43</td><td class="lv"><i style="background:var(--green)"></i></td><td>Card 0 · vote@4 at 71/198 · 83.1%</td></tr>
+          <tr><td class="t">22:32</td><td class="lv"><i style="background:var(--blue)"></i></td><td>Card 0 · vote@4 all-198 started</td></tr>
+          <tr><td class="t">22:31</td><td class="lv"><i style="background:var(--green)"></i></td><td>Card 0 · launch check passed</td></tr>
+          <tr><td class="t">16:58</td><td class="lv"><i style="background:var(--amber)"></i></td><td>RAM guard tripped</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ======================= MENU BAR ======================= -->
+<div class="menuwrap" id="menu" style="display:none">
+  <div class="menubar"><span class="tt">▮▮ 140 tok/s · 15.2×</span><span>66°C</span><span>01:50</span></div>
+  <div class="pop">
+    <div style="display:flex;justify-content:space-between;align-items:baseline"><span class="k">UpTens</span><span class="pill warn"><span class="dot"></span>1 notice</span></div>
+    <div class="big num" style="font-size:44px">140.2<small>tok/s</small></div>
+    <div class="rel">▲ 15.2× vs 9.25 baseline</div>
+    <div class="row"><span><b>Card 0</b> · Qwen3.8-27B vote@4</span><span><b>71/198</b> · 83.1%</span></div>
+    <div class="row"><span><b>Card 1</b> · DeepSeek-R1-70B 16K</span><span><b>111/198</b> · 46.8%</span></div>
+    <div class="row"><span>Cards</span><span>71.6° / 56.0° · 1350 MHz</span></div>
+    <div class="row"><span>Host</span><span>CPU 66° · RAM 16.6 GiB free</span></div>
+    <div class="row"><span>Card 1 link</span><span class="warn" style="background:none;font-weight:650">PCIe Gen4 x1</span></div>
+    <div class="row" style="color:var(--muted)"><span>Open full monitor</span><span>›</span></div>
+  </div>
+</div>
+
+<script>
+  const q = new URLSearchParams(location.search);
+  const theme = q.get("theme") || "dark";
+  document.documentElement.dataset.theme = theme;
+  document.querySelectorAll(".seg [data-t]").forEach(e => e.classList.toggle("on", e.dataset.t === theme));
+  const view = q.get("view") || "full";
+  if (view === "compact") {
+    document.querySelector(".full").style.display = "none";
+    document.getElementById("compact").style.display = "block";
+      } else if (view === "menu") {
+    document.querySelector(".full").style.display = "none";
+    document.getElementById("menu").style.display = "block";
+  } else {
+        if (theme === "light") {
+      const seg = document.querySelectorAll(".seg")[0].children;
+      seg[0].classList.remove("on"); seg[1].classList.add("on");
+    }
+  }
+</script>
+</body>
+</html>
