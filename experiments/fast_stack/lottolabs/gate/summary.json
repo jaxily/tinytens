@@ -1,0 +1,50 @@
+{
+  "mode": "quality_gate",
+  "subset": "subset40",
+  "n": 40,
+  "planned": 40,
+  "complete": true,
+  "correct": 32,
+  "accuracy": 0.8,
+  "stream0_correct": 32,
+  "stream0_accuracy": 0.8,
+  "mean_single_stream_accuracy": 0.8,
+  "per_stream_accuracy": [
+    0.8
+  ],
+  "stream_truncations": 6,
+  "total_streams": 40,
+  "truncation_rate": 0.15,
+  "raw_letter_distribution": {
+    "D": 6,
+    "unparsed": 6,
+    "C": 8,
+    "B": 6,
+    "A": 14
+  },
+  "mapped_letter_distribution": {
+    "D": 6,
+    "unparsed": 6,
+    "C": 8,
+    "B": 6,
+    "A": 14
+  },
+  "total_completion_tokens": 139934,
+  "total_wall_s": 9307.2,
+  "effective_tok_s": 15.04,
+  "updated_at": "2026-12-31T16:24:58-08:00",
+  "vs_baseline": {
+    "n": 40,
+    "baseline_correct": 33,
+    "baseline_accuracy": 0.825,
+    "baseline_truncated": 6,
+    "fast_correct": 32,
+    "fast_accuracy": 0.8,
+    "delta_pp": -2.5,
+    "prediction_agreement_n": 37,
+    "prediction_agreement_pct": 92.5,
+    "correctness_agreement_pct": 92.5,
+    "both_finished_n": 33,
+    "both_finished_pred_agreement_pct": 96.97
+  }
+}

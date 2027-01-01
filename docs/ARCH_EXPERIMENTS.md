@@ -73,3 +73,13 @@ Artifacts: `experiments/fast_stack/xylolabs/gate/`.
 - After the last layer, MemAvailable dropped from about 18.5 GiB to 8,932 MiB, and the 10 GiB guard stopped the container. Lottolabs did not reach serving, so it has no benchmark or quality-gate result yet. Run B was unaffected (56/198).
 
 Details: `experiments/fast_stack/lottolabs/README.md`.
+
+## Lottolabs s27v9 Quality Gate: PASS (Dec 31, 2026, Card 0)
+
+- GPQA Diamond subset40, greedy 8K think_medium: **32/40 = 80.0%** vs baseline 33/40 = 82.5%: -2.5 points (-3.0% relative), within the ~3-point gate.
+- Truncations 6/40, same as baseline. Prediction agreement 37/40 = 92.5% (96.97% where both finished).
+- Effective decode on the gate 15.04 tok/s = 1.63x vs 9.25 (+62.6%), 2 h 35 min for 139,934 tokens; greedy bench 14.31 tok/s = 1.55x (+54.7%).
+- Beats the Xylolabs gate (31/40, 8 truncated) by 1 question and 2 truncations.
+- Next: voting arms A then B on Card 0 (4 samples per question), yielding Card 0 to DeepSeek Run A at Run B 190/198.
+
+Details: `experiments/fast_stack/lottolabs/README.md`, `experiments/fast_stack/lottolabs/gate/`.

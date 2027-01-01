@@ -106,3 +106,26 @@ Speed (B=1, 256 tokens, median of 3): greedy 14.31 tok/s (1.55x vs 9.25, +54.7%)
 - Speed bench (bench_lottolabs.py, B=1, 256 tokens, median of 3): greedy 14.31 tok/s = 1.55x vs 9.25 (+54.7%); temp 0.6 / top_p 0.95 14.67 tok/s = 1.59x vs 9.25 (+58.6%).
 - WikiText PPL: not measurable through this server. Every echo+logprobs and prompt_logprobs request returns HTTP 400 "Not yet supporting prompt_logprobs on tt". No PPL comparison vs 7.263 is available for Lottolabs.
 - 40-question greedy quality gate launched detached at 1:49 PM PT (PID 1065636, run_gpqa_openai.py --mode quality_gate, subset40, resumable, yield at ds16k 190/198). A watcher (PID 1065637) stops the container to free Card 0 when Run B reaches 190/198. ETA about 2.5-3 h (about 3,650 output tokens per question on the Xylolabs gate, at about 15 tok/s), roughly 4:30 PM PT.
+
+## Quality gate result (Dec 31, 2026, finished 4:24 PM PT)
+
+The 40-question greedy gate (`run_gpqa_openai.py --mode quality_gate`, subset40, 8K max tokens, think_medium,
+same grader as `score_qwen38_gpqa.py`) ran on Card 0 from 1:49 PM to 4:24 PM PT and completed all 40 questions.
+Verified from `gate/summary.json` and `gate/scores.jsonl` (40 unique ids, 32 correct, 6 truncated).
+`scores.jsonl` has per-question ids, letters, correctness and token counts only; model outputs and question text
+are not published.
+
+| Check | Lottolabs s27v9 (Card 0) | Reference | Relative change |
+|---|---|---|---|
+| GPQA subset40, greedy 8K | 32/40 = 80.0% | 33/40 = 82.5% (full think_medium baseline) | -2.5 points (-3.0% relative), within the ~3-point gate: **PASS** |
+| Truncated at 8K | 6/40 | 6/40 | unchanged |
+| Prediction agreement with baseline | 37/40 = 92.5% | | |
+| Agreement where both finished | 96.97% of 33 | | |
+| Effective decode on the gate (139,934 tokens / 9,307 s = 2 h 35 min) | 15.04 tok/s | 9.25 tok/s (our decoder) | 1.63x faster (+62.6%) |
+| Greedy bench (B=1, 256 tokens) | 14.31 tok/s | 9.25 tok/s | 1.55x faster (+54.7%) |
+| vs Xylolabs gate | 32/40, 6 truncated | 31/40, 8 truncated | +1 question (+2.5 points, +3.2% relative), 2 fewer truncations (-25%) |
+
+Lottolabs is the first fast stack to pass the quality gate, so voting arms A and B (4 samples per question,
+16K, temp 0.6 / top_p 0.95; B adds cyclic option permutations) run next on Card 0 through the same server,
+under the 10 GiB RAM guard and the yield watcher (`yield_watch.sh`) that frees Card 0 when DeepSeek Run B
+reaches 190/198 questions. Arm C is not scheduled.
