@@ -129,3 +129,7 @@ Lottolabs is the first fast stack to pass the quality gate, so voting arms A and
 16K, temp 0.6 / top_p 0.95; B adds cyclic option permutations) run next on Card 0 through the same server,
 under the 10 GiB RAM guard and the yield watcher (`yield_watch.sh`) that frees Card 0 when DeepSeek Run B
 reaches 190/198 questions. Arm C is not scheduled.
+
+## Persistent improvements on every launch (Dec 31, 2026)
+
+The launcher always loads the streaming hook, the draft-head fix and the CQ wait sleep patch, and verifies each one. See [cqsleep/README.md](cqsleep/README.md) for the inventory, build and before/after measurements.

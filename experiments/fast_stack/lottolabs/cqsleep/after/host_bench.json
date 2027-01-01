@@ -1,0 +1,281 @@
+[
+ {
+  "t": 1798782664.8,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 0.5,
+  "k10temp_c": 78.625,
+  "mem_avail_mib": 16708
+ },
+ {
+  "t": 1798782666.8,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 22.4,
+  "k10temp_c": 90.75,
+  "mem_avail_mib": 16486
+ },
+ {
+  "t": 1798782668.8,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 19.5,
+  "k10temp_c": 84.625,
+  "mem_avail_mib": 16573
+ },
+ {
+  "t": 1798782670.8,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 21.4,
+  "k10temp_c": 79.75,
+  "mem_avail_mib": 16716
+ },
+ {
+  "t": 1798782672.8,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 21.4,
+  "k10temp_c": 75.625,
+  "mem_avail_mib": 16790
+ },
+ {
+  "t": 1798782674.8,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 21.9,
+  "k10temp_c": 72.25,
+  "mem_avail_mib": 16855
+ },
+ {
+  "t": 1798782676.8,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 20.9,
+  "k10temp_c": 69.5,
+  "mem_avail_mib": 16896
+ },
+ {
+  "t": 1798782678.8,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 21.4,
+  "k10temp_c": 67.25,
+  "mem_avail_mib": 16948
+ },
+ {
+  "t": 1798782680.8,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 21.9,
+  "k10temp_c": 65.5,
+  "mem_avail_mib": 16962
+ },
+ {
+  "t": 1798782682.8,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 21.9,
+  "k10temp_c": 64.0,
+  "mem_avail_mib": 17013
+ },
+ {
+  "t": 1798782684.8,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 21.4,
+  "k10temp_c": 62.875,
+  "mem_avail_mib": 17026
+ },
+ {
+  "t": 1798782686.8,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 21.4,
+  "k10temp_c": 61.875,
+  "mem_avail_mib": 17031
+ },
+ {
+  "t": 1798782688.8,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 23.4,
+  "k10temp_c": 61.125,
+  "mem_avail_mib": 17044
+ },
+ {
+  "t": 1798782690.8,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 21.4,
+  "k10temp_c": 60.625,
+  "mem_avail_mib": 17066
+ },
+ {
+  "t": 1798782692.8,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 20.5,
+  "k10temp_c": 60.25,
+  "mem_avail_mib": 17072
+ },
+ {
+  "t": 1798782694.8,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 20.0,
+  "k10temp_c": 61.5,
+  "mem_avail_mib": 17070
+ },
+ {
+  "t": 1798782696.8,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 18.0,
+  "k10temp_c": 62.875,
+  "mem_avail_mib": 17081
+ },
+ {
+  "t": 1798782698.8,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 18.5,
+  "k10temp_c": 63.875,
+  "mem_avail_mib": 17094
+ },
+ {
+  "t": 1798782700.8,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 19.5,
+  "k10temp_c": 65.0,
+  "mem_avail_mib": 17087
+ },
+ {
+  "t": 1798782702.9,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 18.0,
+  "k10temp_c": 65.25,
+  "mem_avail_mib": 17091
+ },
+ {
+  "t": 1798782704.9,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 18.0,
+  "k10temp_c": 65.375,
+  "mem_avail_mib": 17099
+ },
+ {
+  "t": 1798782706.9,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 18.0,
+  "k10temp_c": 66.125,
+  "mem_avail_mib": 17100
+ },
+ {
+  "t": 1798782708.9,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 23.0,
+  "k10temp_c": 66.875,
+  "mem_avail_mib": 16924
+ },
+ {
+  "t": 1798782710.9,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 21.0,
+  "k10temp_c": 67.5,
+  "mem_avail_mib": 16920
+ },
+ {
+  "t": 1798782712.9,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 18.0,
+  "k10temp_c": 67.625,
+  "mem_avail_mib": 16925
+ },
+ {
+  "t": 1798782714.9,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 17.0,
+  "k10temp_c": 81.875,
+  "mem_avail_mib": 16787
+ },
+ {
+  "t": 1798782716.9,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 18.0,
+  "k10temp_c": 77.75,
+  "mem_avail_mib": 16806
+ },
+ {
+  "t": 1798782718.9,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 18.5,
+  "k10temp_c": 74.5,
+  "mem_avail_mib": 16819
+ },
+ {
+  "t": 1798782720.9,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 9.0,
+  "k10temp_c": 75.625,
+  "mem_avail_mib": 16811
+ },
+ {
+  "t": 1798782722.9,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 0.0,
+  "k10temp_c": 79.0,
+  "mem_avail_mib": 16629
+ },
+ {
+  "t": 1798782724.9,
+  "engine_pids": [
+   2051908
+  ],
+  "engine_cpu_pct": 0.0,
+  "k10temp_c": 75.5,
+  "mem_avail_mib": 17064
+ }
+]

@@ -1,0 +1,254 @@
+[
+ {
+  "t": 1798781687.3,
+  "engine_pids": [
+   1468345
+  ],
+  "engine_cpu_pct": 26.4,
+  "k10temp_c": 73.25,
+  "mem_avail_mib": 16989
+ },
+ {
+  "t": 1798781689.3,
+  "engine_pids": [
+   1468345
+  ],
+  "engine_cpu_pct": 99.8,
+  "k10temp_c": 88.5,
+  "mem_avail_mib": 16998
+ },
+ {
+  "t": 1798781691.3,
+  "engine_pids": [
+   1468345
+  ],
+  "engine_cpu_pct": 100.8,
+  "k10temp_c": 91.5,
+  "mem_avail_mib": 17010
+ },
+ {
+  "t": 1798781693.3,
+  "engine_pids": [
+   1468345
+  ],
+  "engine_cpu_pct": 100.3,
+  "k10temp_c": 93.25,
+  "mem_avail_mib": 16977
+ },
+ {
+  "t": 1798781695.3,
+  "engine_pids": [
+   1468345
+  ],
+  "engine_cpu_pct": 99.8,
+  "k10temp_c": 93.125,
+  "mem_avail_mib": 16973
+ },
+ {
+  "t": 1798781697.3,
+  "engine_pids": [
+   1468345
+  ],
+  "engine_cpu_pct": 100.3,
+  "k10temp_c": 94.5,
+  "mem_avail_mib": 16982
+ },
+ {
+  "t": 1798781699.3,
+  "engine_pids": [
+   1468345
+  ],
+  "engine_cpu_pct": 99.8,
+  "k10temp_c": 94.625,
+  "mem_avail_mib": 16961
+ },
+ {
+  "t": 1798781701.3,
+  "engine_pids": [
+   1468345
+  ],
+  "engine_cpu_pct": 100.8,
+  "k10temp_c": 95.0,
+  "mem_avail_mib": 16962
+ },
+ {
+  "t": 1798781703.3,
+  "engine_pids": [
+   1468345
+  ],
+  "engine_cpu_pct": 100.3,
+  "k10temp_c": 94.625,
+  "mem_avail_mib": 16978
+ },
+ {
+  "t": 1798781705.3,
+  "engine_pids": [
+   1468345
+  ],
+  "engine_cpu_pct": 99.8,
+  "k10temp_c": 94.75,
+  "mem_avail_mib": 16965
+ },
+ {
+  "t": 1798781707.3,
+  "engine_pids": [
+   1468345
+  ],
+  "engine_cpu_pct": 100.2,
+  "k10temp_c": 95.125,
+  "mem_avail_mib": 16972
+ },
+ {
+  "t": 1798781709.3,
+  "engine_pids": [
+   1468345
+  ],
+  "engine_cpu_pct": 100.8,
+  "k10temp_c": 95.0,
+  "mem_avail_mib": 16971
+ },
+ {
+  "t": 1798781711.3,
+  "engine_pids": [
+   1468345
+  ],
+  "engine_cpu_pct": 99.8,
+  "k10temp_c": 95.25,
+  "mem_avail_mib": 16983
+ },
+ {
+  "t": 1798781713.3,
+  "engine_pids": [
+   1468345
+  ],
+  "engine_cpu_pct": 100.8,
+  "k10temp_c": 95.125,
+  "mem_avail_mib": 16991
+ },
+ {
+  "t": 1798781715.3,
+  "engine_pids": [
+   1468345
+  ],
+  "engine_cpu_pct": 100.3,
+  "k10temp_c": 94.875,
+  "mem_avail_mib": 16991
+ },
+ {
+  "t": 1798781717.3,
+  "engine_pids": [
+   1468345
+  ],
+  "engine_cpu_pct": 100.3,
+  "k10temp_c": 95.25,
+  "mem_avail_mib": 16987
+ },
+ {
+  "t": 1798781719.3,
+  "engine_pids": [
+   1468345
+  ],
+  "engine_cpu_pct": 100.3,
+  "k10temp_c": 95.125,
+  "mem_avail_mib": 16976
+ },
+ {
+  "t": 1798781721.3,
+  "engine_pids": [
+   1468345
+  ],
+  "engine_cpu_pct": 100.3,
+  "k10temp_c": 95.25,
+  "mem_avail_mib": 16969
+ },
+ {
+  "t": 1798781723.3,
+  "engine_pids": [
+   1468345
+  ],
+  "engine_cpu_pct": 100.3,
+  "k10temp_c": 95.25,
+  "mem_avail_mib": 16990
+ },
+ {
+  "t": 1798781725.3,
+  "engine_pids": [
+   1468345
+  ],
+  "engine_cpu_pct": 100.8,
+  "k10temp_c": 95.125,
+  "mem_avail_mib": 16981
+ },
+ {
+  "t": 1798781727.3,
+  "engine_pids": [
+   1468345
+  ],
+  "engine_cpu_pct": 100.3,
+  "k10temp_c": 94.875,
+  "mem_avail_mib": 16990
+ },
+ {
+  "t": 1798781729.3,
+  "engine_pids": [
+   1468345
+  ],
+  "engine_cpu_pct": 99.8,
+  "k10temp_c": 94.875,
+  "mem_avail_mib": 16977
+ },
+ {
+  "t": 1798781731.4,
+  "engine_pids": [
+   1468345
+  ],
+  "engine_cpu_pct": 100.8,
+  "k10temp_c": 95.125,
+  "mem_avail_mib": 16980
+ },
+ {
+  "t": 1798781733.4,
+  "engine_pids": [
+   1468345
+  ],
+  "engine_cpu_pct": 100.8,
+  "k10temp_c": 95.125,
+  "mem_avail_mib": 16969
+ },
+ {
+  "t": 1798781735.4,
+  "engine_pids": [
+   1468345
+  ],
+  "engine_cpu_pct": 100.8,
+  "k10temp_c": 95.25,
+  "mem_avail_mib": 16972
+ },
+ {
+  "t": 1798781737.4,
+  "engine_pids": [
+   1468345
+  ],
+  "engine_cpu_pct": 100.3,
+  "k10temp_c": 95.375,
+  "mem_avail_mib": 16979
+ },
+ {
+  "t": 1798781739.4,
+  "engine_pids": [
+   1468345
+  ],
+  "engine_cpu_pct": 72.3,
+  "k10temp_c": 94.5,
+  "mem_avail_mib": 16959
+ },
+ {
+  "t": 1798781741.4,
+  "engine_pids": [
+   1468345
+  ],
+  "engine_cpu_pct": 0.5,
+  "k10temp_c": 89.75,
+  "mem_avail_mib": 16997
+ }
+]

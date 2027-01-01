@@ -1,0 +1,4 @@
+[IMPROVEMENTS] OK: patched libtt_metal.so mounted (md5 9c8bdb5efe24fd8740a0bdb126565c21)
+[IMPROVEMENTS] OK: TT_METAL_CQ_WAIT_SLEEP_US=50 set in container env
+[IMPROVEMENTS] OK: streaming loader, chunked LM-head repack, streaming draft loader, draft-head fix path
+[IMPROVEMENTS] ALL ACTIVE: streaming hook + draft-head fix + CQ wait sleep (lib md5 9c8bdb5efe24fd8740a0bdb126565c21, TT_METAL_CQ_WAIT_SLEEP_US=50)

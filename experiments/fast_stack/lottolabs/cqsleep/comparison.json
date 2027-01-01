@@ -1,0 +1,107 @@
+{
+  "before": {
+    "runs": [
+      {
+        "file": "cqsleep/before/bench.json",
+        "single_greedy_tok_s": 40.02,
+        "single_temp06_tok_s": 43.6,
+        "batch4_aggregate_tok_s": 89.65,
+        "prefill_2k_tok_s": 1303.3
+      }
+    ],
+    "median": {
+      "single_greedy_tok_s": 40.02,
+      "single_temp06_tok_s": 43.6,
+      "batch4_aggregate_tok_s": 89.65
+    },
+    "host": {
+      "cqsleep/before/host_bench.json": {
+        "samples": 27,
+        "engine_cpu_median_pct": 100.3,
+        "engine_cpu_mean_pct": 96.6,
+        "k10temp_median_c": 95.0,
+        "k10temp_max_c": 95.375,
+        "min_mem_available_mib": 16959
+      },
+      "cqsleep/before/host_idle.json": {
+        "samples": 9,
+        "engine_cpu_median_pct": 0.5,
+        "engine_cpu_mean_pct": 0.4,
+        "k10temp_median_c": 55.75,
+        "k10temp_max_c": 56.0,
+        "min_mem_available_mib": 17127
+      }
+    },
+    "first_run_prefill_2k_tok_s": 1303.3
+  },
+  "after": {
+    "runs": [
+      {
+        "file": "cqsleep/after/bench.json",
+        "single_greedy_tok_s": 39.88,
+        "single_temp06_tok_s": 43.47,
+        "batch4_aggregate_tok_s": 75.55,
+        "prefill_2k_tok_s": 1302.7
+      },
+      {
+        "file": "cqsleep/after/bench_rep1.json",
+        "single_greedy_tok_s": 39.98,
+        "single_temp06_tok_s": 43.52,
+        "batch4_aggregate_tok_s": 89.96,
+        "prefill_2k_tok_s": 8450.3
+      },
+      {
+        "file": "cqsleep/after/bench_rep2.json",
+        "single_greedy_tok_s": 39.92,
+        "single_temp06_tok_s": 43.53,
+        "batch4_aggregate_tok_s": 87.97,
+        "prefill_2k_tok_s": 8438.6
+      },
+      {
+        "file": "cqsleep/after/bench_rep3.json",
+        "single_greedy_tok_s": 39.97,
+        "single_temp06_tok_s": 43.48,
+        "batch4_aggregate_tok_s": 87.9,
+        "prefill_2k_tok_s": 8392.2
+      },
+      {
+        "file": "cqsleep/after/bench_rep4.json",
+        "single_greedy_tok_s": 39.96,
+        "single_temp06_tok_s": 43.53,
+        "batch4_aggregate_tok_s": 87.9,
+        "prefill_2k_tok_s": 8398.1
+      }
+    ],
+    "median": {
+      "single_greedy_tok_s": 39.96,
+      "single_temp06_tok_s": 43.52,
+      "batch4_aggregate_tok_s": 87.9
+    },
+    "host": {
+      "cqsleep/after/host_bench.json": {
+        "samples": 28,
+        "engine_cpu_median_pct": 20.7,
+        "engine_cpu_mean_pct": 19.8,
+        "k10temp_median_c": 66.5,
+        "k10temp_max_c": 90.75,
+        "min_mem_available_mib": 16486
+      },
+      "cqsleep/after/host_bench_rep.json": {
+        "samples": 26,
+        "engine_cpu_median_pct": 18.5,
+        "engine_cpu_mean_pct": 19.2,
+        "k10temp_median_c": 64.5,
+        "k10temp_max_c": 73.5,
+        "min_mem_available_mib": 16965
+      }
+    },
+    "first_run_prefill_2k_tok_s": 1302.7
+  },
+  "median_relative_change_pct": {
+    "single_greedy_tok_s": -0.15,
+    "single_temp06_tok_s": -0.18,
+    "batch4_aggregate_tok_s": -1.95
+  },
+  "note": "Repeated prefill runs hit the prefix cache; compare first-run prefill only.",
+  "keep_patch_by_default": true
+}
