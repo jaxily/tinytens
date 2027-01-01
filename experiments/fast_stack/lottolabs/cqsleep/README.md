@@ -60,3 +60,10 @@ earlier unpatched post-draft-fix run measured 78.45, so B=4 varies between runs.
 taken immediately before switching. Repeated prefill measurements hit the prefix cache and are not compared.
 Decision: keep the CQ sleep patch enabled by default at 50 µs.
 
+
+## Quality gate with the CQ sleep patch
+
+- GPQA Diamond subset40, greedy 8K think_medium: **32/40 (80.0%)**, same as before the patch; 6 truncated.
+- Identical generated text: 40/40; identical predictions: 40/40; identical token counts: 40/40, compared with gate_draftfix.
+- Effective decode 66.38 tok/s vs 66.59 before (-0.32%); wall time 35.1 min vs 35.0 min.
+- During the gate: median engine CPU 18.5%, median k10temp 60.9°C (max 71.6°C), minimum MemAvailable 16600 MiB.

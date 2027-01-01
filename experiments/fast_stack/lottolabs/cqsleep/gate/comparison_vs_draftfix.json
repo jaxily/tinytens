@@ -1,0 +1,25 @@
+{
+  "n": 40,
+  "unique_ids": 40,
+  "correct": 32,
+  "previous_correct": 32,
+  "truncated": 6,
+  "previous_truncated": 6,
+  "identical_text": 40,
+  "identical_predictions": 40,
+  "identical_token_counts": 40,
+  "effective_tok_s": 66.38,
+  "previous_effective_tok_s": 66.59,
+  "effective_tok_s_relative_change_pct": -0.32,
+  "wall_s": 2108.1,
+  "previous_wall_s": 2101.5,
+  "host": {
+    "samples": 1051,
+    "engine_cpu_median_pct": 18.5,
+    "engine_cpu_mean_pct": 18.9,
+    "k10temp_median_c": 60.875,
+    "k10temp_min_c": 55.0,
+    "k10temp_max_c": 71.625,
+    "min_mem_available_mib": 16600
+  }
+}
