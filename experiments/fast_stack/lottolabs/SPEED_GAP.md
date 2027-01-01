@@ -76,3 +76,9 @@ At 5:07:45 PM PT the Lottolabs container `qwen27b-native-api` was killed (exit 1
 - Voting arm A had finished 3 of 40 questions and stopped with rc=137. The driver logged "stopping sequence after arm_a failure", so arm B did not start.
 - I did not restart anything. DeepSeek Run B on Card 1 was still running.
 - The later comparisons ran on the host with numpy only and stayed small.
+
+## Fix applied (Dec 31, 2026, ~5:15 PM PT)
+
+- Offline host check (numpy decoder only, no ttnn, no container): the corrected bf.reshape(K, 32) matches an explicit tile-by-tile placement of the native [5120, 248320] output.weight subset columns in **337,018,880 / 337,018,880 elements (100%)**. The old bf.transpose(0, 2, 1).reshape(K, 32) matches only 12,493,246 / 337,018,880 (3.7%).
+- sitecustomize.py line 623 changed to col = bf.reshape(K, 32). Backup: sitecustomize.py.pre_draftfix.
+- Deleted only the bad cache file tensor_cache_bfp4_mixed/dflash.draft_head.65536.bfp8_dtype_BFLOAT8_B_layout_TILE.tensorbin (358,082,920 bytes, written 1:40 PM PT).

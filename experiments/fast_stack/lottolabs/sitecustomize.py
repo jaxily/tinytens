@@ -620,7 +620,7 @@ def _draft_head_subset_from_tensorbin(owner, main, tail_start):
         idx = np.arange(k_tiles) * n_tiles + nt
         dec = decode_bfp8_tiles_rowmajor(np.asarray(tiles[idx]))  # [k_tiles, 32, 32]
         bf = torch.from_numpy(dec).to(torch.bfloat16).view(torch.int16).numpy()
-        col = bf.transpose(0, 2, 1).reshape(K, 32)
+        col = bf.reshape(K, 32)  # tinytens fix: tiles are row-major; transpose(0,2,1) transposed every 32x32 tile
         outv[:, j * 32:(j + 1) * 32] = col
     del tiles
     _drop_page_cache(path)
