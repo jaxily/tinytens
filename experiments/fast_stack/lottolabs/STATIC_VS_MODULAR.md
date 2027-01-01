@@ -89,3 +89,7 @@ Do **not** run while DeepSeek 2-card validation or the Qwen 32K rerun chain is a
    - Expected: **0 compiler invocations**, `startup ~369s (~6.2 min)` (**1.74x faster / ~42% shorter** vs 640.9 s), identical `cache_files`, and all improvements verified in `verify_v2.log`.
 4. **Throughput & correctness check:**
    Run a 1-user and 4-user smoke request against `http://127.0.0.1:8000/v1/chat/completions` and verify single-user median remains ~61.5 tok/s (greedy bench ~40 tok/s) and 4-user throughput ~125 tok/s, with engine CPU ~18–21% (CQ sleep active).
+
+## Pending 32K rerun handoff
+
+The running handoff chain stored the v1 launcher path when it started, so the chain itself was left unchanged. That v1 path now execs `start_lottolabs_stream_card0_v2.sh --profile static`. Set `TINYTENS_USE_ORIGINAL_V1=1` only to use the original v1 behavior. The 32K stall watchdog relaunches v2 static directly. v2 mirrors verification output to the caller's launcher log as well as both verification files.

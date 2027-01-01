@@ -1,4 +1,12 @@
 #!/usr/bin/env bash
+# Jan 1, 2027: the running handoff chain stored this v1 path at startup.
+# Forward future launches to v2 static so the JIT cache goes to /mnt/backup.
+# Set TINYTENS_USE_ORIGINAL_V1=1 to run the original launcher below.
+if [ "${TINYTENS_USE_ORIGINAL_V1:-0}" != "1" ]; then
+  V2=/mnt/backup/lottolabs/start_lottolabs_stream_card0_v2.sh
+  [ -x "$V2" ] && [ -r "$V2" ] || { echo "[IMPROVEMENTS] FAIL: v2 launcher missing: $V2" >&2; exit 10; }
+  exec /bin/bash "$V2" --profile static "$@"
+fi
 # TinyTens: start Lottolabs Qwen3.8-27B s27v9 on Card 0 ONLY, with ALL applicable TinyTens improvements
 # loaded and verified:
 #   1. streaming-load sitecustomize hook (fits the 22+ GB checkpoint in 30 GiB host RAM)

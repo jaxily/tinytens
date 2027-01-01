@@ -199,7 +199,7 @@ verify() {
   docker kill $NAME >/dev/null 2>&1 || true
   return 1
 }
-verify >> "$CQ/verify_v2.log" 2>&1 &
+verify 2>&1 | tee -a "$CQ/verify_v2.log" "$CQ/verify.log" &
 VPID=$!
 
 while [ "$(docker inspect -f '{{.State.Running}}' $NAME 2>/dev/null)" = "true" ]; do
