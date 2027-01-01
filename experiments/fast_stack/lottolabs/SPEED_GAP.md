@@ -82,3 +82,22 @@ At 5:07:45 PM PT the Lottolabs container `qwen27b-native-api` was killed (exit 1
 - Offline host check (numpy decoder only, no ttnn, no container): the corrected bf.reshape(K, 32) matches an explicit tile-by-tile placement of the native [5120, 248320] output.weight subset columns in **337,018,880 / 337,018,880 elements (100%)**. The old bf.transpose(0, 2, 1).reshape(K, 32) matches only 12,493,246 / 337,018,880 (3.7%).
 - sitecustomize.py line 623 changed to col = bf.reshape(K, 32). Backup: sitecustomize.py.pre_draftfix.
 - Deleted only the bad cache file tensor_cache_bfp4_mixed/dflash.draft_head.65536.bfp8_dtype_BFLOAT8_B_layout_TILE.tensorbin (358,082,920 bytes, written 1:40 PM PT).
+
+## Relaunch and speed bench after the fix (Dec 31, 2026, PT)
+
+- Relaunched with start_lottolabs_stream_card0.sh (RAM guard on) at about 5:14 PM PT. The log shows the draft head "subset built from tensorbin (5120, 65824)", and the server was healthy at about 5:26 PM PT.
+- The rebuilt draft-head cache (written 5:19:25 PM PT) is **byte-identical to the source output.weight tiles in 329,120 / 329,120 tiles**, and 0 tiles match the transposed orientation.
+- /metrics after the bench: drafts 1,836, draft tokens 8,064, accepted 3,126. That is **38.8% of drafted tokens accepted**, about **1.70 accepted draft tokens per step**, and a mean acceptance length of about **2.70**. Before the fix it was 42 of 602,072 (0.007%).
+- Recent 10-second windows: average draft acceptance 45–49%, mean acceptance length 2.5–2.7.
+
+| Bench (bench_lottolabs_fixed.py) | Before fix | After fix | After / before | After / 9.25 |
+|---|---:|---:|---:|---:|
+| Single-stream greedy, median | 14.31 tok/s | **40.06 tok/s** | 2.80x | 4.33x |
+| Single-stream temp 0.6, median | 14.67 tok/s | 43.67 tok/s | 2.98x | 4.72x |
+| Batch B=1 aggregate | 13.98 tok/s | 42.67 tok/s | 3.05x | 4.61x |
+| Batch B=4 aggregate | 57.65 tok/s | 78.45 tok/s | 1.36x | 8.48x |
+| Prefill 2K | 1309.6 tok/s | 1308.5 tok/s | 1.00x | |
+
+40.06 tok/s is still below Lottolabs' claimed 50.3 / 54.7 tok/s greedy single-user (about 73–80% of it).
+
+The 40-question gate was started detached at 5:31 PM PT (gate_draftfix/, concurrency 1, RAM guard, yield at DeepSeek 190/198).
