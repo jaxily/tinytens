@@ -1,0 +1,70 @@
+{
+  "mode": "arm_a",
+  "subset": "subset40",
+  "n": 40,
+  "planned": 40,
+  "complete": true,
+  "correct": 35,
+  "accuracy": 0.875,
+  "stream0_correct": 32,
+  "stream0_accuracy": 0.8,
+  "mean_single_stream_accuracy": 0.8125,
+  "per_stream_accuracy": [
+    0.8,
+    0.8,
+    0.825,
+    0.825
+  ],
+  "stream_truncations": 11,
+  "total_streams": 160,
+  "truncation_rate": 0.0688,
+  "raw_letter_distribution": {
+    "D": 29,
+    "unparsed": 11,
+    "A": 68,
+    "C": 35,
+    "B": 17
+  },
+  "mapped_letter_distribution": {
+    "D": 29,
+    "unparsed": 11,
+    "A": 68,
+    "C": 35,
+    "B": 17
+  },
+  "total_completion_tokens": 742008,
+  "total_wall_s": 7212.6,
+  "effective_tok_s": 102.88,
+  "updated_at": "2026-12-31T19:45:53-08:00",
+  "vs_baseline": {
+    "n": 40,
+    "baseline_correct": 33,
+    "baseline_accuracy": 0.825,
+    "baseline_truncated": 6,
+    "fast_correct": 35,
+    "fast_accuracy": 0.875,
+    "delta_pp": 5.0,
+    "prediction_agreement_n": 33,
+    "prediction_agreement_pct": 82.5,
+    "correctness_agreement_pct": 90.0,
+    "both_finished_n": 34,
+    "both_finished_pred_agreement_pct": 97.06
+  },
+  "comparisons": {
+    "lottolabs_single": {
+      "reference_correct": 32,
+      "reference_accuracy": 0.8,
+      "delta_questions": 3,
+      "delta_pp": 7.5,
+      "relative_change_pct": 9.38
+    },
+    "baseline_single": {
+      "reference_correct": 33,
+      "reference_accuracy": 0.825,
+      "delta_questions": 2,
+      "delta_pp": 5.0,
+      "relative_change_pct": 6.06
+    }
+  },
+  "questions_completed_before_draft_fix_and_reused": 3
+}
