@@ -1,0 +1,20 @@
+{
+  "mode": "arm_a",
+  "subset": "all198",
+  "n": 198,
+  "planned": 198,
+  "complete": true,
+  "vote_at_4_correct": 153,
+  "vote_at_4_accuracy": 0.7727,
+  "s0_single_correct": 147,
+  "s0_single_accuracy": 0.7424,
+  "s0_note": "s0 is the first of the four sampled answers (temp=0.6, top_p=0.95, max 16384), not greedy decoding.",
+  "vote_minus_s0_questions": 6,
+  "vote_minus_s0_pp": 3.03,
+  "vote_relative_to_s0_pct": 4.08,
+  "only_vote_correct": 8,
+  "only_s0_correct": 2,
+  "mean_wall_s_per_question": 172.83,
+  "estimated_remaining_h": 0.0,
+  "updated_at": "2027-01-01T09:14:09-08:00"
+}

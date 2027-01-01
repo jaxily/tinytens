@@ -1,0 +1,53 @@
+{
+  "mode": "arm_a",
+  "subset": "all198",
+  "n": 198,
+  "planned": 198,
+  "complete": true,
+  "correct": 153,
+  "accuracy": 0.7727,
+  "stream0_correct": 147,
+  "stream0_accuracy": 0.7424,
+  "mean_single_stream_accuracy": 0.75,
+  "per_stream_accuracy": [
+    0.7424,
+    0.7677,
+    0.7727,
+    0.7172
+  ],
+  "stream_truncations": 66,
+  "total_streams": 792,
+  "truncation_rate": 0.0833,
+  "raw_letter_distribution": {
+    "B": 145,
+    "D": 186,
+    "A": 221,
+    "C": 174,
+    "unparsed": 66
+  },
+  "mapped_letter_distribution": {
+    "B": 145,
+    "D": 186,
+    "A": 221,
+    "C": 174,
+    "unparsed": 66
+  },
+  "total_completion_tokens": 3791553,
+  "total_wall_s": 34220.5,
+  "effective_tok_s": 110.8,
+  "updated_at": "2027-01-01T09:14:08-08:00",
+  "vs_baseline": {
+    "n": 198,
+    "baseline_correct": 147,
+    "baseline_accuracy": 0.7424,
+    "baseline_truncated": 28,
+    "fast_correct": 153,
+    "fast_accuracy": 0.7727,
+    "delta_pp": 3.03,
+    "prediction_agreement_n": 153,
+    "prediction_agreement_pct": 77.27,
+    "correctness_agreement_pct": 86.87,
+    "both_finished_n": 167,
+    "both_finished_pred_agreement_pct": 87.43
+  }
+}
