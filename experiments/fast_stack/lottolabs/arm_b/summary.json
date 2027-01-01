@@ -1,0 +1,87 @@
+{
+  "mode": "arm_b",
+  "subset": "subset40",
+  "n": 40,
+  "planned": 40,
+  "complete": true,
+  "correct": 33,
+  "accuracy": 0.825,
+  "stream0_correct": 32,
+  "stream0_accuracy": 0.8,
+  "mean_single_stream_accuracy": 0.7812,
+  "per_stream_accuracy": [
+    0.8,
+    0.725,
+    0.775,
+    0.825
+  ],
+  "stream_truncations": 11,
+  "total_streams": 160,
+  "truncation_rate": 0.0688,
+  "raw_letter_distribution": {
+    "D": 35,
+    "C": 37,
+    "B": 40,
+    "A": 37,
+    "unparsed": 11
+  },
+  "mapped_letter_distribution": {
+    "D": 30,
+    "unparsed": 11,
+    "A": 67,
+    "C": 33,
+    "B": 19
+  },
+  "total_completion_tokens": 716004,
+  "total_wall_s": 6420.5,
+  "effective_tok_s": 111.52,
+  "updated_at": "2026-12-31T21:32:57-08:00",
+  "vs_baseline": {
+    "n": 40,
+    "baseline_correct": 33,
+    "baseline_accuracy": 0.825,
+    "baseline_truncated": 6,
+    "fast_correct": 33,
+    "fast_accuracy": 0.825,
+    "delta_pp": 0.0,
+    "prediction_agreement_n": 31,
+    "prediction_agreement_pct": 77.5,
+    "correctness_agreement_pct": 85.0,
+    "both_finished_n": 34,
+    "both_finished_pred_agreement_pct": 91.18
+  },
+  "comparisons": {
+    "arm_a": {
+      "reference_correct": 35,
+      "reference_accuracy": 0.875,
+      "delta_questions": -2,
+      "delta_pp": -5.0,
+      "relative_change_pct": -5.71
+    },
+    "lottolabs_single": {
+      "reference_correct": 32,
+      "reference_accuracy": 0.8,
+      "delta_questions": 1,
+      "delta_pp": 2.5,
+      "relative_change_pct": 3.12
+    },
+    "baseline_single": {
+      "reference_correct": 33,
+      "reference_accuracy": 0.825,
+      "delta_questions": 0,
+      "delta_pp": 0.0,
+      "relative_change_pct": 0.0
+    }
+  },
+  "vs_arm_a": {
+    "both_correct": 33,
+    "only_arm_b_correct": 0,
+    "only_arm_a_correct": 2,
+    "neither_correct": 5
+  },
+  "performance_vs_arm_a": {
+    "wall_time_relative_change_pct": -10.98,
+    "effective_tok_s_relative_change_pct": 8.4,
+    "wall_time_speedup": 1.12
+  }
+}
