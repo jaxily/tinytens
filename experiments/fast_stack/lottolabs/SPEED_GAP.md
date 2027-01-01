@@ -101,3 +101,11 @@ At 5:07:45 PM PT the Lottolabs container `qwen27b-native-api` was killed (exit 1
 40.06 tok/s is still below Lottolabs' claimed 50.3 / 54.7 tok/s greedy single-user (about 73–80% of it).
 
 The 40-question gate was started detached at 5:31 PM PT (gate_draftfix/, concurrency 1, RAM guard, yield at DeepSeek 190/198).
+
+## Quality gate after the fix (Dec 31, 2026, 5:31–6:06 PM PT)
+
+- **Passed: 32/40 (80.0%)**, equal to the pre-fix Lottolabs run (32/40). Our baseline is 33/40 (82.5%): one question, or 2.5 percentage points, lower (3.0% lower relative accuracy).
+- Greedy decoding (temperature 0). Question by question against the pre-fix run: **0 flips** (0 wrong-to-right, 0 right-to-wrong), 40/40 identical answers, and 40/40 identical generated texts and token counts. Truncations: 6 before and 6 after, on the same questions. This is neither sampling noise nor a regression; the output is unchanged.
+- Mean speed **66.59 tok/s** (139,934 tokens in 2,101.5 s, about 35.0 min). That is **7.20×** our 9.25 tok/s baseline, **4.43×** the pre-fix gate's 15.04 tok/s, and 4.65× the broken bench's 14.31 tok/s. The pre-fix gate took 9,307.2 s (about 155 min).
+- Speculation counters during the gate (between the end of the bench and the start of voting): 111143 accepted of 200904 drafted tokens (**55.3%**), 3.87 accepted draft tokens per step over 28707 steps, mean acceptance length 4.87. Before the fix: 42 / 602,072 (0.007%).
+- Scores: gate_draftfix/ (scores only).
