@@ -72,6 +72,8 @@ log "benchmark start"
 $PY -u $INK/bench_inkling.py --base http://127.0.0.1:$PORT --out $Q/bench.json >> "$Q/bench.log" 2>&1
 log "benchmark exit rc=$? : $(python3 -c "import json; b=json.load(open('$Q/bench.json')); print('single median', b['single_user']['decode_tok_s_median'], 'conc4 median', b['concurrent4']['aggregate_tok_s_median'])" 2>/dev/null)"
 
+# Create the directory before the shell redirection below opens the watchdog log.
+mkdir -p "$INK/watchdog"
 setsid nohup bash $INK/stall_watchdog_card1.sh >> "$INK/watchdog/watchdog.out" 2>&1 < /dev/null 7>&- &
 log "stall watchdog started pid $!"
 

@@ -50,11 +50,13 @@ if [ "$ROOTFREE" -lt 3072 ]; then log "root filesystem has only $ROOTFREE MiB fr
 
 # --- preflight: improvement files present and correct ---
 [ -f "$LIB" ] || fail "patched libtt_metal.so missing: $LIB (run $CQ/build_cqsleep_lib.sh)"
-strings "$LIB" | grep -q TT_METAL_CQ_WAIT_SLEEP_US || fail "$LIB does not contain the CQ wait sleep patch"
+# Search the file directly: with pipefail, "strings | grep -q" fails because strings
+# gets SIGPIPE (141) when grep exits after the first match, even though the string exists.
+LC_ALL=C grep -a -q -F TT_METAL_CQ_WAIT_SLEEP_US "$LIB" || fail "$LIB does not contain the CQ wait sleep patch"
 LIBMD5=$(md5sum "$LIB" | cut -d' ' -f1)
-if [ -f "$CQ/libtt_metal.so.cqsleep.md5" ]; then
-  grep -q "^$LIBMD5 " "$CQ/libtt_metal.so.cqsleep.md5" || fail "patched lib md5 $LIBMD5 does not match recorded md5"
-fi
+[ -f "$CQ/libtt_metal.so.cqsleep.md5" ] || fail "recorded md5 missing: $CQ/libtt_metal.so.cqsleep.md5"
+grep -q "^$LIBMD5 " "$CQ/libtt_metal.so.cqsleep.md5" || fail "patched lib md5 $LIBMD5 does not match recorded md5"
+
 # weights complete?
 SNAP=$INK/hf/hub/models--jannisai--Inkling-2-Mini-BFP4-BFP8-P150A/snapshots/d8dae6cf392c545da8d9b1abfb77c9a009c950ae
 NFILES=$(find -L "$SNAP" -type f 2>/dev/null | wc -l)
